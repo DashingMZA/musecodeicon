@@ -52,6 +52,24 @@ jobs:
       - uses: dtolnay/rust-toolchain@stable
       - run: npm ci
       - run: npm run build --workspace @musecodeicon/daemon --workspace @musecodeicon/ui --workspace @musecodeicon/server
+      # The author cert lands in the store before Tauri builds, so Windows bundles
+      # ship signed WITH updater artifacts (no cert, no Windows updater feed entry).
+      - name: Import code-signing certificate
+        shell: pwsh
+        env:
+          WINDOWS_CERTIFICATE: ${{ secrets.WINDOWS_CERTIFICATE }}
+          WINDOWS_CERTIFICATE_PASSWORD: ${{ secrets.WINDOWS_CERTIFICATE_PASSWORD }}
+        run: |
+          $ErrorActionPreference = "Stop"
+          if ([string]::IsNullOrEmpty($env:WINDOWS_CERTIFICATE)) { throw "WINDOWS_CERTIFICATE secret is missing." }
+          $pfx = Join-Path $env:RUNNER_TEMP "musecodeicon.pfx"
+          [IO.File]::WriteAllBytes($pfx, [Convert]::FromBase64String($env:WINDOWS_CERTIFICATE))
+          try {
+            $secure = ConvertTo-SecureString $env:WINDOWS_CERTIFICATE_PASSWORD -AsPlainText -Force
+            Import-PfxCertificate -FilePath $pfx -CertStoreLocation Cert:\CurrentUser\My -Password $secure | Out-Null
+          } finally {
+            Remove-Item $pfx -Force -ErrorAction SilentlyContinue
+          }
       - uses: tauri-apps/tauri-action@84b9d35b5fc46c1e45415bdb6144030364f7ebc5 # v0.6.2
         env:
           # Which Node.js sidecar beforeBuildCommand bundles (apps/desktop/scripts/fetch-node.mjs).
@@ -65,7 +83,7 @@ jobs:
           projectPath: muse-cli-gui-desktop/apps/desktop
           tagName: ${{ github.ref_name }}
           releaseName: "MuseCodeIcon ${{ github.ref_name }}"
-          releaseBody: "Bundles Node.js, so the only requirement is the Muse CLI with muse login (Muse for Windows natively, or inside WSL2). Unofficial community project, not affiliated with Meta. The Windows installer is not code signed yet, so SmartScreen may show a warning: click More info, then Run anyway. macOS builds are not Apple-notarized yet. On macOS 15 or later, first launch needs System Settings > Privacy & Security > Open Anyway (or run: xattr -dr com.apple.quarantine /Applications/MuseCodeIcon.app). On macOS 14 or earlier, right-click the app, then Open.\n\nWhy MuseCodeIcon: more features than any other Muse GUI - including Helicon, which has not shipped since v0.23.6: 30+ features no other Muse GUI has together: scheduled prompts, skill folders + routing, MCP server manager, one-click review pass, terminal card, message edit + rollback, task modes, follow-up chips, read aloud, share links, syntax diagnostics, bare-path auto-attach, prompt history + templates, turn timeline, checkpoints + undo, queued message editing, file tree icon colors, session handoff, worktree manager, symbol mentions, usage forecasting, review fixes, bulk thread ops, and more."
+          releaseBody: "Bundles Node.js, so the only requirement is the Muse CLI with muse login (Muse for Windows natively, or inside WSL2). Unofficial community project, not affiliated with Meta. The Windows installer is self-signed with the author's certificate (untrusted root, so SmartScreen still warns: More info, then Run anyway). macOS builds are not Apple-notarized yet. On macOS 15 or later, first launch needs System Settings > Privacy & Security > Open Anyway (or run: xattr -dr com.apple.quarantine /Applications/MuseCodeIcon.app). On macOS 14 or earlier, right-click the app, then Open.\n\nWhy MuseCodeIcon: more features than any other Muse GUI - including Helicon, which has not shipped since v0.23.6: 30+ features no other Muse GUI has together: scheduled prompts, skill folders + routing, MCP server manager, one-click review pass, terminal card, message edit + rollback, task modes, follow-up chips, read aloud, share links, syntax diagnostics, bare-path auto-attach, prompt history + templates, turn timeline, checkpoints + undo, queued message editing, file tree icon colors, session handoff, worktree manager, symbol mentions, usage forecasting, review fixes, bulk thread ops, and more."
           releaseDraft: false
           prerelease: false
           retryAttempts: 3
@@ -74,8 +92,9 @@ jobs:
           # and TAURI_SIGNING_PRIVATE_KEY_PASSWORD repo secrets (the minisign key
           # in ~/.tauri/musecodeicon.key and its password file).
           includeUpdaterJson: true
-          # CI has no code-signing cert; releases are signed on the release machine.
-          args: --target x86_64-pc-windows-msvc --no-sign
+          # Signed in CI with the store cert (see the import step above); tauri.conf.json
+          # carries its thumbprint. Never --no-sign: unsigned builds get no updater entry.
+          args: --target x86_64-pc-windows-msvc
       # A zip of the same runtime the installer lays down: exe, sidecar Node.js and resources. Unzip
       # anywhere and run musecodeicon.exe, no install and no admin rights.
       - name: Package and upload the Windows portable zip
