@@ -413,6 +413,12 @@ Ported from the bridge GUI (`gui/`, `muse-bridge.js`) into the desktop app, adap
 - **CI** (`.github/workflows/release.yml`): the macOS/Linux smoke tests grepped the served page for the exact `<title>MuseCodeIcon</title>`, which the Nov 27 brand audit renamed to `MuseCodeIcon by Don PELY` — so both jobs failed on healthy bundles for v3.2.0 and v3.2.1. The check now matches the `<title>MuseCodeIcon` prefix, immune to future suffix tweaks.
 - **Changelog**: `changelog.generated.ts` gained the 3.2.1 entry the release commit missed (the "in step with the released version" test caught it), and the test's stale `sync-changelog.mjs` comment now names the generated file.
 
+### Unreleased — queue reorder
+
+- **Controller** (`controller.moveQueuedMessage` + `resendQueued`): Muse offers no reorder, only unqueue and send-to-back, so a move lifts the whole queue and re-sends it in the new order (lifting just the moved span would leave local rows and server turns disagreeing). Refuses with a toast when any queued message is files-only or carries attachments, since those cannot go again; when a turn starts mid-move, lifted messages are re-queued where they were; a re-send that fails lands its texts in the composer instead of vanishing. Idle queues start the first re-send and queue the rest.
+- **UI** (`QueuedList`/`QueuedRow` in `components/requests/Requests.tsx`): rows grow a grip handle (Phosphor `DotsSixVertical`, first in `icons.ts`) with the sidebar's pointer-drag convention — 6px slop, gold drop indicator, end-drop zone — plus arrow-key moves on the focused grip. One move at a time, hidden while read-only, single, editing, or mid-move; the edit flag lifted to the list so a reorder can never eat an open draft (self-healing if the editing row unmounts).
+- Tests: 6 new controller cases (order + server sequence, idle start, both refusals, mid-move restore, no-ops, composer rescue).
+
 ## Unofficial notice
 
 MuseCodeIcon is an unofficial community project. Not made, endorsed, or

@@ -1404,6 +1404,169 @@ describe("MuseCodeIconController", () => {
     stop();
   });
 
+  it("moves a queued message by re-queueing in the new order", async () => {
+    const client = new FakeClient();
+    client.transcript = async () => load({ msp: { status: "running", activeTurnId: "t1", modelId: null, approvalMode: null, workspaceRoot: null, turnCount: 3 } });
+    let n = 1;
+    client.sendResult = async () => ({ turnId: `t${(n += 1)}`, disposition: "queued" });
+    const { controller, stop } = await started(client);
+    await controller.send("first");
+    await controller.send("second");
+    await controller.send("third");
+    const echoes = controller.store.get().threads["s1"]!.fold.echoes;
+    assert.deepEqual(
+      echoes.map((e) => e.turnId),
+      ["t2", "t3", "t4"],
+    );
+    assert.equal(await controller.moveQueuedMessage("s1", echoes[0]!.localId, 2), true);
+    assert.deepEqual(client.unqueued, [
+      { sessionId: "s1", turnId: "t2" },
+      { sessionId: "s1", turnId: "t3" },
+      { sessionId: "s1", turnId: "t4" },
+    ]);
+    const resent = client.sent.slice(-3);
+    assert.deepEqual(
+      resent.map((s) => s.displayText ?? s.text),
+      ["second", "third", "first"],
+    );
+    assert.deepEqual(
+      resent.map((s) => s.ifBusy),
+      ["queue", "queue", "queue"],
+    );
+    const moved = controller.store.get().threads["s1"]!.fold.echoes;
+    assert.deepEqual(
+      moved.map((e) => e.text),
+      ["second", "third", "first"],
+    );
+    assert.ok(moved.every((e) => e.disposition === "queued"));
+    stop();
+  });
+
+  it("starts the first message when the queue moves while idle", async () => {
+    const client = new FakeClient();
+    client.sendResult = async () => ({ turnId: "t9", disposition: "queued" });
+    const { controller, stop } = await started(client);
+    await controller.send("one", { queue: true });
+    await controller.send("two", { queue: true });
+    const echoes = controller.store.get().threads["s1"]!.fold.echoes;
+    assert.equal(echoes.length, 2);
+    assert.equal(await controller.moveQueuedMessage("s1", echoes[1]!.localId, 0), true);
+    assert.equal(client.sent[2]?.ifBusy, undefined, "the first re-send starts when nothing runs");
+    assert.equal(client.sent[3]?.ifBusy, "queue");
+    assert.deepEqual(
+      controller.store.get().threads["s1"]!.fold.echoes.map((e) => e.text),
+      ["two", "one"],
+    );
+    stop();
+  });
+
+  it("refuses to reorder past files-only or attachment messages", async () => {
+    const running = new FakeClient();
+    running.transcript = async () => load({ msp: { status: "running", activeTurnId: "t1", modelId: null, approvalMode: null, workspaceRoot: null, turnCount: 3 } });
+    running.sendResult = async () => ({ turnId: "t2", disposition: "queued" });
+    const withFile = await started(running);
+    await withFile.controller.send("plain words");
+    await withFile.controller.send("", { attachments: [{ name: "notes.pdf", mediaType: "application/pdf", base64: "AAAC" }] });
+    const first = withFile.controller.store.get().threads["s1"]!.fold.echoes[0]!;
+    assert.equal(first.disposition, "queued");
+    assert.equal(await withFile.controller.moveQueuedMessage("s1", first.localId, 1), false);
+    assert.deepEqual(running.unqueued, []);
+    assert.equal(running.sent.length, 2);
+    assert.equal(withFile.controller.store.get().toasts.at(-1)?.title, "Cannot reorder past a files-only message");
+    withFile.stop();
+
+    const attached = new FakeClient();
+    attached.transcript = async () => load({ msp: { status: "running", activeTurnId: "t1", modelId: null, approvalMode: null, workspaceRoot: null, turnCount: 3 } });
+    attached.sendResult = async () => ({ turnId: "t3", disposition: "queued" });
+    const withAttachments = await started(attached);
+    await withAttachments.controller.send("look at this", {
+      attachments: [{ name: "shot.png", mediaType: "image/png", base64: "AAAB" }],
+      previews: [{ name: "shot.png", mediaType: "image/png", kind: "image", url: "blob:preview" }],
+    });
+    await withAttachments.controller.send("and this");
+    const pic = withAttachments.controller.store.get().threads["s1"]!.fold.echoes[0]!;
+    assert.equal(await withAttachments.controller.moveQueuedMessage("s1", pic.localId, 1), false);
+    assert.deepEqual(attached.unqueued, []);
+    assert.equal(withAttachments.controller.store.get().toasts.at(-1)?.title, "Cannot reorder past attached files");
+    withAttachments.stop();
+  });
+
+  it("restores lifted messages when a turn starts mid-move", async () => {
+    const client = new FakeClient();
+    client.transcript = async () => load({ msp: { status: "running", activeTurnId: "t1", modelId: null, approvalMode: null, workspaceRoot: null, turnCount: 3 } });
+    const acks: { turnId: string | null; disposition: string | null }[] = [
+      { turnId: null, disposition: "queued" },
+      { turnId: "tB", disposition: "queued" },
+      { turnId: "tA2", disposition: "queued" },
+    ];
+    client.sendResult = async () => acks.shift() ?? { turnId: "tX", disposition: "queued" };
+    const { controller, stop } = await started(client);
+    await controller.send("unacked");
+    await controller.send("doomed");
+    const echoes = controller.store.get().threads["s1"]!.fold.echoes;
+    assert.equal(echoes[0]?.turnId, null);
+    client.unqueueError = new Error("turn started");
+    assert.equal(await controller.moveQueuedMessage("s1", echoes[1]!.localId, 0), false);
+    // The unacked message lifts locally without a server call, so the error lands on the second take.
+    assert.deepEqual(client.unqueued, []);
+    assert.equal(client.sent.at(-1)?.displayText ?? client.sent.at(-1)?.text, "unacked", "lifted text goes again where it was");
+    assert.equal(client.sent.at(-1)?.ifBusy, "queue");
+    assert.deepEqual(
+      controller.store.get().threads["s1"]!.fold.echoes.map((e) => e.text),
+      ["doomed", "unacked"],
+    );
+    assert.equal(controller.store.get().toasts.at(-1)?.title, "That message already started");
+    stop();
+  });
+
+  it("leaves the queue alone for unknown ids, single items and no-op moves", async () => {
+    const client = new FakeClient();
+    client.transcript = async () => load({ msp: { status: "running", activeTurnId: "t1", modelId: null, approvalMode: null, workspaceRoot: null, turnCount: 3 } });
+    client.sendResult = async () => ({ turnId: "t2", disposition: "queued" });
+    const { controller, stop } = await started(client);
+    await controller.send("first");
+    await controller.send("second");
+    const echoes = controller.store.get().threads["s1"]!.fold.echoes;
+    assert.equal(await controller.moveQueuedMessage("s1", "local-404", 0), false);
+    assert.equal(await controller.moveQueuedMessage("s1", echoes[0]!.localId, 0), true);
+    assert.equal(await controller.moveQueuedMessage("s1", echoes[1]!.localId, 99), true, "an over-long index clamps to the end");
+    assert.deepEqual(client.unqueued, []);
+    assert.equal(client.sent.length, 2);
+    assert.deepEqual(
+      controller.store.get().threads["s1"]!.fold.echoes.map((e) => e.text),
+      ["first", "second"],
+    );
+    stop();
+
+    const solo = new FakeClient();
+    solo.sendResult = async () => ({ turnId: "t9", disposition: "queued" });
+    const startedSolo = await started(solo);
+    await startedSolo.controller.send("solo", { queue: true });
+    const one = startedSolo.controller.store.get().threads["s1"]!.fold.echoes[0]!;
+    assert.equal(await startedSolo.controller.moveQueuedMessage("s1", one.localId, 0), true);
+    assert.equal(solo.sent.length, 1);
+    startedSolo.stop();
+  });
+
+  it("keeps unsent texts in the composer when a re-send fails", async () => {
+    const client = new FakeClient();
+    client.transcript = async () => load({ msp: { status: "running", activeTurnId: "t1", modelId: null, approvalMode: null, workspaceRoot: null, turnCount: 3 } });
+    client.sendResult = async () => ({ turnId: "t2", disposition: "queued" });
+    const { controller, stop } = await started(client);
+    await controller.send("alpha");
+    await controller.send("beta");
+    const first = controller.store.get().threads["s1"]!.fold.echoes[0]!;
+    client.sendResult = async () => {
+      throw new Error("daemon away");
+    };
+    assert.equal(await controller.moveQueuedMessage("s1", first.localId, 1), false);
+    assert.equal(client.unqueued.length, 2);
+    assert.deepEqual(controller.store.get().draftHandoff, { key: "s1", text: "beta\n\nalpha" });
+    assert.equal(controller.store.get().threads["s1"]!.fold.echoes.length, 0);
+    assert.equal(controller.store.get().toasts.at(-1)?.title, "Kept 2 messages in the composer");
+    stop();
+  });
+
   it("manages worktrees and toasts failures", async () => {
     const client = new FakeClient();
     const { controller, stop } = await started(client);

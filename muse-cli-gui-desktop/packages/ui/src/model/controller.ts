@@ -1499,6 +1499,81 @@ export class MuseCodeIconController {
     return this.send(echo.text, { sessionId, ...(running ? { steer: true } : {}) });
   }
 
+  /**
+   * Moves a queued message to a new spot in the queue. Muse offers no reorder — only unqueue
+   * and send-to-back — so the whole queue lifts and goes again in the new order; lifting only
+   * the moved span would leave the local rows and the server turns telling different orders.
+   * False (with a toast) when a files-only or attachment-carrying message is queued, since
+   * those cannot go again, or when a turn starts mid-move — lifted messages are re-queued
+   * where they were, and anything that will not go lands in the composer instead of vanishing.
+   */
+  async moveQueuedMessage(sessionId: string, localId: string, toIndex: number): Promise<boolean> {
+    const thread = this.state.threads[sessionId];
+    if (!thread || thread.readOnly) {
+      return false;
+    }
+    const queued = thread.fold.echoes.filter((e) => e.disposition === "queued");
+    const fromIndex = queued.findIndex((e) => e.localId === localId);
+    if (fromIndex < 0) {
+      return false;
+    }
+    const target = Math.max(0, Math.min(toIndex, queued.length - 1));
+    if (queued.length < 2 || fromIndex === target) {
+      return true;
+    }
+    if (queued.some((e) => !e.text.trim())) {
+      this.toast("info", "Cannot reorder past a files-only message", "It has no text to send again; remove it from the queue first.");
+      return false;
+    }
+    if (queued.some((e) => (e.attachments?.length ?? 0) > 0)) {
+      this.toast("info", "Cannot reorder past attached files", "Files resolve at first send and would not ride along; remove that message first.");
+      return false;
+    }
+    const running = thread.fold.activeTurnId != null;
+    const order = [...queued];
+    const [moved] = order.splice(fromIndex, 1);
+    order.splice(target, 0, moved!);
+    const lifted: LocalEcho[] = [];
+    for (const echo of queued) {
+      const current = this.state.threads[sessionId]?.fold.echoes.find((e) => e.localId === echo.localId);
+      if (!current || !(await this.takeQueued(sessionId, current))) {
+        // A turn started (or streamed in) mid-move: put back what lifted, in the old order.
+        // takeQueued already named the turn that got away.
+        await this.resendQueued(sessionId, lifted.map((e) => e.text), running);
+        return false;
+      }
+      lifted.push(current);
+    }
+    return this.resendQueued(
+      sessionId,
+      order.map((e) => e.text),
+      running,
+    );
+  }
+
+  /**
+   * Sends lifted queue texts again in order. The first waits behind the running turn when
+   * there is one; every follower queues explicitly, since a fresh send cannot assume the
+   * server is busy yet. A text that will not go lands in the composer instead of vanishing.
+   */
+  private async resendQueued(sessionId: string, texts: string[], running: boolean): Promise<boolean> {
+    for (const [index, text] of texts.entries()) {
+      const queued = running || index > 0;
+      if (await this.send(text, { sessionId, ...(queued ? { queue: true } : {}) })) {
+        continue;
+      }
+      const rest = texts.slice(index);
+      this.prefillComposer(sessionId, rest.join("\n\n"));
+      this.toast(
+        "info",
+        rest.length === 1 ? "Kept that message in the composer" : `Kept ${rest.length} messages in the composer`,
+        "The queue moved on without them; send them from there when ready.",
+      );
+      return false;
+    }
+    return true;
+  }
+
   /** Attachments resolve at first send, so a re-sent message goes without them. Say so once. */
   private warnDroppedFiles(echo: LocalEcho): void {
     if (echo.attachments?.length) {

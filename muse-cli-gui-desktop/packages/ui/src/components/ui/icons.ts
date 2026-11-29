@@ -40,6 +40,7 @@ export { CopyIcon } from "@phosphor-icons/react/dist/csr/Copy";
 export { CpuIcon } from "@phosphor-icons/react/dist/csr/Cpu";
 export { DatabaseIcon } from "@phosphor-icons/react/dist/csr/Database";
 export { DotsThreeIcon } from "@phosphor-icons/react/dist/csr/DotsThree";
+export { DotsSixVerticalIcon } from "@phosphor-icons/react/dist/csr/DotsSixVertical";
 export { DownloadSimpleIcon } from "@phosphor-icons/react/dist/csr/DownloadSimple";
 export { EyeIcon } from "@phosphor-icons/react/dist/csr/Eye";
 export { FileAudioIcon } from "@phosphor-icons/react/dist/csr/FileAudio";

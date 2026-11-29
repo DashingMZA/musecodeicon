@@ -1,4 +1,4 @@
-import { CaretDownIcon, CaretUpIcon, ChatCircleDotsIcon, CheckCircleIcon, CheckIcon, CircleIcon, ClockIcon, ListChecksIcon, LockIcon, NotePencilIcon, PaperPlaneRightIcon, PencilSimpleIcon, PlugsIcon, ShieldWarningIcon, XCircleIcon, XIcon } from "../ui/icons.js";
+import { CaretDownIcon, CaretUpIcon, ChatCircleDotsIcon, CheckCircleIcon, CheckIcon, CircleIcon, ClockIcon, DotsSixVerticalIcon, ListChecksIcon, LockIcon, NotePencilIcon, PaperPlaneRightIcon, PencilSimpleIcon, PlugsIcon, ShieldWarningIcon, XCircleIcon, XIcon } from "../ui/icons.js";
 import { useEffect, useLayoutEffect, useRef, useState, type FormEvent, type KeyboardEvent as ReactKeyboardEvent } from "react";
 import { useApp, useController } from "../../app/context.js";
 import { useImeGuard } from "../../app/ime.js";
@@ -606,37 +606,217 @@ export function PlanPanel(props: { sessionId: string; items: TodoItem[] }) {
   );
 }
 
+/** Pixels the pointer must travel before a press on a queue grip becomes a drag. */
+const QUEUE_REORDER_SLOP = 6;
+
+/** Drop after the last queued row. A queued id can never be this: they all start with "local-". */
+const QUEUE_END_DROP = "end";
+
+function queuedRowUnderPoint(x: number, y: number): string | null {
+  for (const node of document.elementsFromPoint(x, y)) {
+    if (!(node instanceof Element)) {
+      continue;
+    }
+    if (node.closest("[data-queue-end-drop]")) {
+      return QUEUE_END_DROP;
+    }
+    const row = node.closest("[data-queued-id]");
+    if (row instanceof HTMLElement && row.dataset.queuedId) {
+      return row.dataset.queuedId;
+    }
+  }
+  return null;
+}
+
 export function QueuedList(props: { sessionId: string; items: LocalEcho[]; readOnly: boolean }) {
+  const controller = useController();
+  const [dragging, setDragging] = useState<string | null>(null);
+  const [over, setOver] = useState<string | null>(null);
+  const [editingId, setEditingId] = useState<string | null>(null);
+  const [moving, setMoving] = useState(false);
+  // The editing row can unmount under its editor (its turn starts); a dangling id must not
+  // wedge the grips off, so what counts is an editor on a row that still exists.
+  const editing = editingId !== null && props.items.some((e) => e.localId === editingId) ? editingId : null;
+  // One move at a time, and never under an open editor: a reorder lifts every row, which would
+  // eat the draft.
+  const reorderable = !props.readOnly && !moving && editing === null && props.items.length > 1;
+  const move = (localId: string, to: number) => {
+    const from = props.items.findIndex((e) => e.localId === localId);
+    const target = Math.max(0, Math.min(to, props.items.length - 1));
+    if (from < 0 || from === target) {
+      return;
+    }
+    setMoving(true);
+    void controller.moveQueuedMessage(props.sessionId, localId, target).then(
+      () => setMoving(false),
+      () => setMoving(false),
+    );
+  };
+  const drop = (localId: string, beforeId: string | null) => {
+    setDragging(null);
+    setOver(null);
+    if (beforeId === localId) {
+      return;
+    }
+    const from = props.items.findIndex((e) => e.localId === localId);
+    if (from < 0) {
+      return;
+    }
+    if (beforeId === null) {
+      move(localId, props.items.length - 1);
+      return;
+    }
+    const before = props.items.findIndex((e) => e.localId === beforeId);
+    if (before < 0) {
+      return;
+    }
+    // Dropping before a row below the dragged one: the removal shifts it up one.
+    move(localId, before > from ? before - 1 : before);
+  };
   return (
     <div className="flex flex-col gap-1.5">
-      {props.items.map((echo) => (
-        <QueuedRow key={echo.localId} sessionId={props.sessionId} echo={echo} readOnly={props.readOnly} />
+      {props.items.map((echo, index) => (
+        <QueuedRow
+          key={echo.localId}
+          sessionId={props.sessionId}
+          echo={echo}
+          readOnly={props.readOnly}
+          index={index}
+          reorderable={reorderable}
+          dragging={dragging === echo.localId}
+          dropBefore={over === echo.localId && dragging !== null && dragging !== echo.localId}
+          onDragStart={(id) => {
+            setDragging(id);
+            setOver(null);
+          }}
+          onDragOver={setOver}
+          onDrop={drop}
+          onDragEnd={() => {
+            setDragging(null);
+            setOver(null);
+          }}
+          onMove={move}
+          editing={editing === echo.localId}
+          onEditChange={setEditingId}
+        />
       ))}
+      {dragging ? (
+        <div
+          aria-hidden="true"
+          data-queue-end-drop=""
+          className={cn(
+            "h-7 rounded-lg border border-dashed transition-colors duration-100",
+            over === QUEUE_END_DROP ? "border-accent bg-hover" : "border-line",
+          )}
+        />
+      ) : null}
     </div>
   );
 }
 
-function QueuedRow(props: { sessionId: string; echo: LocalEcho; readOnly: boolean }) {
+function QueuedRow(props: {
+  sessionId: string;
+  echo: LocalEcho;
+  readOnly: boolean;
+  index: number;
+  reorderable: boolean;
+  dragging: boolean;
+  dropBefore: boolean;
+  onDragStart: (localId: string) => void;
+  onDragOver: (localId: string | null) => void;
+  onDrop: (localId: string, beforeId: string | null) => void;
+  onDragEnd: () => void;
+  onMove: (localId: string, to: number) => void;
+  editing: boolean;
+  onEditChange: (localId: string | null) => void;
+}) {
   const controller = useController();
   const ime = useImeGuard();
-  const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState("");
   const { echo } = props;
+  const editing = props.editing;
   const startEdit = () => {
     setDraft(echo.text);
-    setEditing(true);
+    props.onEditChange(echo.localId);
+  };
+  const cancelEdit = () => {
+    props.onEditChange(null);
   };
   const saveEdit = async () => {
     // Stays open on failure so the draft survives for a retry; a turn that already
     // started flips out of the queue and unmounts the row on its own.
     if (await controller.editQueuedMessage(props.sessionId, echo, draft)) {
-      setEditing(false);
+      props.onEditChange(null);
     }
   };
   return (
-    <div className="enter-up flex items-center gap-2.5 rounded-xl bg-sunken py-1.5 pr-1.5 pl-3 shadow-[0_0_0_1px_var(--border)]">
-      <ClockIcon size={14} className="shrink-0 text-subtle" />
-      <span className="shrink-0 text-xs font-medium text-subtle">Queued</span>
+    <div data-queued-id={echo.localId} className={cn(props.dragging && "opacity-50")}>
+      <div
+        aria-hidden="true"
+        className={cn("mx-1 h-0.5 rounded-full transition-colors duration-100", props.dropBefore ? "bg-accent" : "bg-transparent")}
+      />
+      <div className="enter-up flex items-center gap-2.5 rounded-xl bg-sunken py-1.5 pr-1.5 pl-1.5 shadow-[0_0_0_1px_var(--border)]">
+        {props.reorderable && !editing ? (
+          <Tip label="Drag to reorder">
+            <span
+              role="button"
+              tabIndex={0}
+              aria-label={`Reorder queued message: arrow keys move it${echo.text ? `, ${echo.text}` : ""}`}
+              onPointerDown={(event) => {
+                if (event.button !== 0) {
+                  return;
+                }
+                const localId = echo.localId;
+                const startX = event.clientX;
+                const startY = event.clientY;
+                let started = false;
+                const onMove = (move: globalThis.PointerEvent) => {
+                  if (!started) {
+                    if (Math.hypot(move.clientX - startX, move.clientY - startY) < QUEUE_REORDER_SLOP) {
+                      return;
+                    }
+                    started = true;
+                    props.onDragStart(localId);
+                  }
+                  props.onDragOver(queuedRowUnderPoint(move.clientX, move.clientY));
+                };
+                const onUp = (up: globalThis.PointerEvent) => {
+                  window.removeEventListener("pointermove", onMove);
+                  window.removeEventListener("pointerup", onUp);
+                  window.removeEventListener("pointercancel", onUp);
+                  if (!started) {
+                    return;
+                  }
+                  const over = queuedRowUnderPoint(up.clientX, up.clientY);
+                  if (over === QUEUE_END_DROP) {
+                    props.onDrop(localId, null);
+                  } else if (over && over !== localId) {
+                    props.onDrop(localId, over);
+                  } else {
+                    props.onDragEnd();
+                  }
+                };
+                window.addEventListener("pointermove", onMove);
+                window.addEventListener("pointerup", onUp);
+                window.addEventListener("pointercancel", onUp);
+              }}
+              onKeyDown={(event: ReactKeyboardEvent<HTMLSpanElement>) => {
+                if (event.key === "ArrowUp") {
+                  event.preventDefault();
+                  props.onMove(echo.localId, props.index - 1);
+                } else if (event.key === "ArrowDown") {
+                  event.preventDefault();
+                  props.onMove(echo.localId, props.index + 1);
+                }
+              }}
+              className="flex shrink-0 cursor-grab touch-none items-center self-stretch text-subtle outline-none transition-colors hover:text-fg focus-visible:text-fg active:cursor-grabbing"
+            >
+              <DotsSixVerticalIcon size={14} />
+            </span>
+          </Tip>
+        ) : null}
+        <ClockIcon size={14} className="shrink-0 text-subtle" />
+        <span className="shrink-0 text-xs font-medium text-subtle">Queued</span>
       {editing ? (
         <input
           autoFocus
@@ -653,7 +833,7 @@ function QueuedRow(props: { sessionId: string; echo: LocalEcho; readOnly: boolea
               e.preventDefault();
               void saveEdit();
             } else if (e.key === "Escape") {
-              setEditing(false);
+              cancelEdit();
             }
           }}
           aria-label="Edit queued message"
@@ -694,6 +874,7 @@ function QueuedRow(props: { sessionId: string; echo: LocalEcho; readOnly: boolea
           </IconButton>
         </Tip>
       ) : null}
+      </div>
     </div>
   );
 }
