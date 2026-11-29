@@ -401,8 +401,10 @@ Ported from the bridge GUI (`gui/`, `muse-bridge.js`) into the desktop app, adap
 - **Controller** (`bulkArchive`/`bulkDelete`/`bulkPin`): optimistic removals, navigate-away when the open thread is affected, one summary toast; archive keeps a single Undo for all of them; per-item failures roll back and are counted, never silent.
 - Suites at release: ui 475/475, daemon 61/61, web 69/69, server 250 pass with the same 10 pre-existing Windows file-viewer failures.
 
-### Unreleased — follow-up chips fill the composer
+### v3.2.1 — Windows updater repair, turn rail position, chip prefill
 
+- **Updater repair** (`.github/workflows/release.yml`): the release pipeline built Windows with `--no-sign`, and unsigned builds produce no updater artifacts — so `latest.json` carried macOS/Linux entries only and no Windows install ever saw an update. The Windows job now imports the author's code-signing certificate from the `WINDOWS_CERTIFICATE` / `WINDOWS_CERTIFICATE_PASSWORD` repo secrets into the runner's cert store before the Tauri build (base64 PFX, random 32-char password, key files wiped after upload), and builds without `--no-sign`; `tauri.conf.json` already carries the cert thumbprint. Next releases ship a signed installer plus a Windows feed entry, so in-app update checks finally work on Windows. Note: installs predating the first signed release must reinstall once from GitHub, since no earlier feed has a Windows entry to update from.
+- **Turn rail** (`Transcript.tsx`): the turn timeline rail now sits left of the scrollbar instead of floating over it (plus a JSX-root fix the move needed).
 - **UX** (`FollowUpChips` in `Transcript.tsx`): clicking a suggestion now puts it in the thread's composer via the existing `prefillComposer`/`draftHandoff` path for editing, instead of sending it immediately.
 
 ## Unofficial notice
