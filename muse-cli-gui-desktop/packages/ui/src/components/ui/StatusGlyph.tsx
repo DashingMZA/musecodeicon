@@ -11,14 +11,14 @@ export function StatusGlyph(props: { status: ThreadStatus; className?: string })
       return <ShieldWarningIcon size={14} className={cn("attention-pulse text-warn", props.className)} aria-hidden="true" />;
     case "input":
       return (
-        <ChatCircleDotsIcon size={14} className={cn("attention-pulse text-warn", props.className)} aria-hidden="true" />
+        <ChatCircleDotsIcon size={14} className={cn("attention-pulse text-status-input", props.className)} aria-hidden="true" />
       );
     case "failed":
       return <WarningCircleIcon size={14} className={cn("text-danger", props.className)} aria-hidden="true" />;
     case "watching":
-      return <EyeIcon size={13} className={cn("text-accent-text", props.className)} aria-hidden="true" />;
+      return <EyeIcon size={13} className={cn("text-sky-600 dark:text-sky-400", props.className)} aria-hidden="true" />;
     case "unread":
-      return <span className={cn("block size-[7px] rounded-full bg-accent", props.className)} aria-hidden="true" />;
+      return <span className={cn("block size-[7px] rounded-full bg-ok", props.className)} aria-hidden="true" />;
     default:
       return null;
   }

@@ -9,6 +9,10 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: readonly ChangelogEntry[] = [
   {
+    "version": "3.2.3",
+    "body": "### Added\n\n- **Queue reorder.** Queued messages grow a grip handle: drag them up or down with a gold drop indicator, or focus a grip and use the arrow keys.\n\n### Changed\n\n- **Full-spectrum file icons.** Nothing in the file tree is white anymore: logs, licenses, text, configs, fonts, archives, installers and more all get their own colors, and every other folder gets a stable color from its name.\n- **Split follow-up chips.** Clicking a suggestion sends it as-is; the pencil button beside it drops it in the composer for editing.\n- **Colorful status marks.** Every sidebar status gets its own color: gold for running, amber for approvals, indigo for input, red for failed, blue for watching, green for unread."
+  },
+  {
     "version": "3.2.2",
     "body": "### Changed\n\n- **Brighter current-thread row.** The open chat's sidebar row now carries a gold wash with a solid gold edge, so it's obvious at a glance which thread you're in.\n\n### Fixed\n\n- **Release health checks.** The automated macOS/Linux launch checks now match the app's full page title, so releases go green again."
   },

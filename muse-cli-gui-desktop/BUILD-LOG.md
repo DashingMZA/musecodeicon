@@ -413,17 +413,16 @@ Ported from the bridge GUI (`gui/`, `muse-bridge.js`) into the desktop app, adap
 - **CI** (`.github/workflows/release.yml`): the macOS/Linux smoke tests grepped the served page for the exact `<title>MuseCodeIcon</title>`, which the Nov 27 brand audit renamed to `MuseCodeIcon by Don PELY` — so both jobs failed on healthy bundles for v3.2.0 and v3.2.1. The check now matches the `<title>MuseCodeIcon` prefix, immune to future suffix tweaks.
 - **Changelog**: `changelog.generated.ts` gained the 3.2.1 entry the release commit missed (the "in step with the released version" test caught it), and the test's stale `sync-changelog.mjs` comment now names the generated file.
 
-### Unreleased — queue reorder
+### v3.2.3 — queue reorder, full-spectrum icons, split chips
 
 - **Controller** (`controller.moveQueuedMessage` + `resendQueued`): Muse offers no reorder, only unqueue and send-to-back, so a move lifts the whole queue and re-sends it in the new order (lifting just the moved span would leave local rows and server turns disagreeing). Refuses with a toast when any queued message is files-only or carries attachments, since those cannot go again; when a turn starts mid-move, lifted messages are re-queued where they were; a re-send that fails lands its texts in the composer instead of vanishing. Idle queues start the first re-send and queue the rest.
 - **UI** (`QueuedList`/`QueuedRow` in `components/requests/Requests.tsx`): rows grow a grip handle (Phosphor `DotsSixVertical`, first in `icons.ts`) with the sidebar's pointer-drag convention — 6px slop, gold drop indicator, end-drop zone — plus arrow-key moves on the focused grip. One move at a time, hidden while read-only, single, editing, or mid-move; the edit flag lifted to the list so a reorder can never eat an open draft (self-healing if the editing row unmounts).
 - Tests: 6 new controller cases (order + server sequence, idle start, both refusals, mid-move restore, no-ops, composer rescue).
 
-### Unreleased — full-spectrum file icons, split follow-up chips
-
 - **Icons** (`model/fileicons.ts`): nothing in the tree is white anymore. New explicit tones for logs (amber), licenses by basename whatever the suffix (lime), text (teal), YAML (red), TOML (orange), XML (lime), CSV (green), INI family (yellow), locks (pink), SQL (cyan), fonts (indigo), archives (yellow), installers (red), libraries (orange), Office docs, GraphQL, protobuf, PowerShell (blue) and batch (green); dotfiles, `node_modules` and unknown folders lost their quiet/dimmed look. Anything still unmapped hashes its name (FNV-1a) over the 17 chromatic tones — grays excluded, stable across renders — so neighbors differ instead of sharing one gold. `isCode` stays on the signature so callers read unchanged.
 - **Chips** (`FollowUpChips` in `Transcript.tsx`): each follow-up is a split pill — the label sends as-is (explicit session id, queues behind a running turn), the pencil divider button drops it in the composer for editing. Same secondary-button shell, no nested buttons, labelled for assistive tech.
 - Tests: `fileicons.test.ts` rewritten for the new contract (named tones, basename beats extension, nothing-subtle sweeps, folder spread).
+- **Status** (`StatusGlyph.tsx`): input turns indigo (matching its row text instead of sharing approval amber), watching turns sky blue, unread turns green (matching its Done text); running stays gold, approval amber, failed red. Idle rows stay unmarked.
 
 ## Unofficial notice
 
