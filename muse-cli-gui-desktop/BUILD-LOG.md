@@ -407,9 +407,10 @@ Ported from the bridge GUI (`gui/`, `muse-bridge.js`) into the desktop app, adap
 - **Turn rail** (`Transcript.tsx`): the turn timeline rail now sits left of the scrollbar instead of floating over it (plus a JSX-root fix the move needed).
 - **UX** (`FollowUpChips` in `Transcript.tsx`): clicking a suggestion now puts it in the thread's composer via the existing `prefillComposer`/`draftHandoff` path for editing, instead of sending it immediately.
 
-### Unreleased — bright "you are here" sidebar row
+### v3.2.2 — bright sidebar row, smoke-test title fix
 
 - **UX** (`.row-active` in `apps/web/src/theme.css`, `NavRow` + `ThreadRow` in `Sidebar.tsx`): the current thread/nav row swaps the faint 5.5% neutral wash for a 20% gold wash plus a solid 3px gold edge, so the open chat is findable at a glance in both themes. 20% is the strongest wash that keeps the row's smallest text at AA (measured: light subtle 4.68, dark 7.45); the edge bar carries the signal and never sits under text. The shared `bg-active` token is untouched, so bulk bar, badges and progress bars keep their look.
+- **CI** (`.github/workflows/release.yml`): the macOS/Linux smoke tests grepped the served page for the exact `<title>MuseCodeIcon</title>`, which the Nov 27 brand audit renamed to `MuseCodeIcon by Don PELY` — so both jobs failed on healthy bundles for v3.2.0 and v3.2.1. The check now matches the `<title>MuseCodeIcon` prefix, immune to future suffix tweaks.
 - **Changelog**: `changelog.generated.ts` gained the 3.2.1 entry the release commit missed (the "in step with the released version" test caught it), and the test's stale `sync-changelog.mjs` comment now names the generated file.
 
 ## Unofficial notice

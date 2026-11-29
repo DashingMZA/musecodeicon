@@ -240,7 +240,7 @@ jobs:
           done
           kill "$pid" 2>/dev/null || true
           wait "$pid" 2>/dev/null || true
-          if [ "$ok" != 1 ] || ! grep -qi '<title>MuseCodeIcon</title>' "$page"; then
+          if [ "$ok" != 1 ] || ! grep -qi '<title>MuseCodeIcon' "$page"; then
             echo "::error::The macOS bundle never served its UI" >&2
             echo '--- app.log' ; cat app.log || true
             echo '--- server.log' ; cat "$logs/server.log" 2>/dev/null || true
@@ -347,7 +347,7 @@ jobs:
           done
           kill "$pid" 2>/dev/null || true
           wait "$pid" 2>/dev/null || true
-          if [ "$ok" != 1 ] || ! grep -qi '<title>MuseCodeIcon</title>' "$page"; then
+          if [ "$ok" != 1 ] || ! grep -qi '<title>MuseCodeIcon' "$page"; then
             echo "::error::The Linux bundle never served its UI" >&2
             echo '--- app.log' ; cat app.log || true
             echo '--- server.log' ; cat "$data/logs/server.log" 2>/dev/null || true

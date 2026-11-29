@@ -9,6 +9,10 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: readonly ChangelogEntry[] = [
   {
+    "version": "3.2.2",
+    "body": "### Changed\n\n- **Brighter current-thread row.** The open chat's sidebar row now carries a gold wash with a solid gold edge, so it's obvious at a glance which thread you're in.\n\n### Fixed\n\n- **Release health checks.** The automated macOS/Linux launch checks now match the app's full page title, so releases go green again."
+  },
+  {
     "version": "3.2.1",
     "body": "### Fixed\n\n- **In-app updates on Windows.** Update checks finally see new releases: Windows builds now ship signed with an updater entry. (Coming from 3.2.0 or earlier? Install 3.2.1 once from GitHub; those versions cannot update themselves.)\n\n### Changed\n\n- **Turn rail position.** The timeline rail sits left of the scrollbar instead of floating over it.\n- **Follow-up chips fill the composer.** Clicking a suggestion drops it into the composer for editing instead of sending it immediately."
   },
