@@ -123,7 +123,7 @@ function NavRow(props: {
       aria-current={props.active ? "page" : undefined}
       className={cn(
         "group/nav flex h-8 w-full items-center gap-2.5 rounded-lg px-2 text-sm text-muted transition-colors duration-100 hover:bg-hover hover:text-fg",
-        props.active && "bg-active text-fg",
+        props.active && "row-active text-fg",
       )}
     >
       <span className="flex size-4 shrink-0 items-center justify-center">{props.icon}</span>
@@ -694,7 +694,7 @@ export const ThreadRow = memo(
                 "group/row relative flex items-center gap-2 rounded-lg pr-1 transition-colors duration-100",
                 compact ? "min-h-7 py-0.5" : "min-h-8 py-1",
             props.entry.nested ? "pl-[46px]" : "pl-[30px]",
-            props.active ? "bg-active" : "hover:bg-hover",
+            props.active ? "row-active" : "hover:bg-hover",
           )}
         >
           {props.entry.hasSides ? (

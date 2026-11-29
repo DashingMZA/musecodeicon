@@ -146,8 +146,8 @@ describe("highlights", () => {
 
 describe("the generated changelog", () => {
   it("is in step with the released version", () => {
-    // scripts/sync-changelog.mjs was not run if this fails, and the app would ship notes that stop
-    // short of the version it is.
+    // changelog.generated.ts was not given the new version's entry if this fails, and the app
+    // would ship notes that stop short of the version it is.
     // The suite runs from dist as well as from source, so the package root is found by walking up.
     let dir = dirname(fileURLToPath(import.meta.url));
     while (!existsSync(join(dir, "package.json")) && dirname(dir) !== dir) {

@@ -315,6 +315,14 @@
 }
 
 @layer components {
+  /* The "you are here" row in the sidebar: a gold wash plus a solid gold edge, bright enough
+     to find at a glance. The wash stays at 20% so the row's smallest text keeps its contrast
+     in both themes (measured through the same oklch-to-sRGB formula as the tokens above). */
+  .row-active {
+    background: color-mix(in oklch, var(--accent) 20%, transparent);
+    box-shadow: inset 3px 0 0 0 var(--accent);
+  }
+
   /* Running indicator: a quarter ring that turns. Reduced motion keeps the ring, drops the turn. */
   .spin-ring {
     display: inline-block;

@@ -9,6 +9,10 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: readonly ChangelogEntry[] = [
   {
+    "version": "3.2.1",
+    "body": "### Fixed\n\n- **In-app updates on Windows.** Update checks finally see new releases: Windows builds now ship signed with an updater entry. (Coming from 3.2.0 or earlier? Install 3.2.1 once from GitHub; those versions cannot update themselves.)\n\n### Changed\n\n- **Turn rail position.** The timeline rail sits left of the scrollbar instead of floating over it.\n- **Follow-up chips fill the composer.** Clicking a suggestion drops it into the composer for editing instead of sending it immediately."
+  },
+  {
     "version": "3.2.0",
     "body": "### Added\n\n- **Session handoff.** Export any thread to a Markdown file in its project, and import it on another machine as a new session with the transcript as opening context.\n- **Worktree manager.** List, add, remove and prune git worktrees from the project menu, and start threads isolated in them.\n- **@-symbol mentions.** `@file#name` completes definitions and attaches just that block instead of the whole file.\n- **Usage forecasting.** Every plan meter projects the burn rate: the cap time, or the landing percentage.\n- **Apply review findings.** Review replies grow a button that sends the model to fix what it flagged.\n- **Bulk thread ops.** Tick sidebar rows to archive, pin and delete threads together, with one summary toast and undo."
   },
