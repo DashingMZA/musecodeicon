@@ -28,23 +28,41 @@ describe("fileicons", () => {
     assert.match(fileIconTone("doc.pdf", false), /text-red-600/);
   });
 
-  it("prefers exact names and quiets unknown dotfiles", () => {
+  it("colors logs, licenses, markdown and binaries their own tones", () => {
+    assert.match(fileIconTone("server.log", false), /text-amber-600/);
+    assert.match(fileIconTone("LICENSE", false), /text-lime-600/);
+    assert.match(fileIconTone("LICENSE-MIT", false), /text-lime-600/);
+    assert.match(fileIconTone("LICENSE.md", false), /text-lime-600/);
+    assert.match(fileIconTone("License.txt", false), /text-lime-600/);
+    assert.match(fileIconTone("guide.md", false), /text-sky-600/);
+    assert.match(fileIconTone("setup.exe", false), /text-red-600/);
+    assert.match(fileIconTone("app.dll", false), /text-orange-600/);
+    assert.match(fileIconTone("notes.txt", false), /text-teal-600/);
+    assert.match(fileIconTone("data.yml", false), /text-red-600/);
+  });
+
+  it("prefers exact names, then basenames, then extensions", () => {
     assert.match(fileIconTone("Dockerfile", false), /text-blue-600/);
     assert.match(fileIconTone("Makefile", true), /text-red-600/);
     assert.match(fileIconTone(".gitignore", false), /text-orange-600/);
-    assert.equal(fileIconTone(".envrc", false), "text-subtle");
-    assert.equal(fileIconTone("notes.txt", false), "text-subtle");
-  });
-
-  it("falls back to a code tone or quiet generic", () => {
-    assert.match(fileIconTone("weird.zzz", true), /text-sky-600/);
-    assert.equal(fileIconTone("weird.zzz", false), "text-subtle");
+    assert.match(fileIconTone("docker-compose.yml", false), /text-blue-600/);
+    assert.match(fileIconTone("AUTHORS.txt", false), /text-lime-600/);
     assert.match(fileIconTone("UPPER.TS", true), /text-blue-600/);
   });
 
-  it("paints folders gold and purposes by name", () => {
-    assert.match(folderTone("src"), /text-amber-600/);
-    assert.match(folderTone("anything-at-all"), /text-amber-600/);
+  it("never leaves a file white: unknowns hash to a stable chromatic tone", () => {
+    for (const name of ["weird.zzz", ".envrc", "data.blorp", "archive.tar.zst", "Makefile2", "a"]) {
+      for (const code of [true, false]) {
+        const tone = fileIconTone(name, code);
+        assert.doesNotMatch(tone, /text-subtle/, `${name} is white`);
+        assert.match(tone, /text-[a-z]+-600/, `${name} has a light tone`);
+        assert.match(tone, /dark:text-[a-z]+-400/, `${name} has a dark tone`);
+      }
+      assert.equal(fileIconTone(name, true), fileIconTone(name, false), `${name} is stable`);
+    }
+  });
+
+  it("paints folders purposes by name and everything else a stable color", () => {
     assert.match(folderTone(".git"), /text-orange-600/);
     assert.match(folderTone("API"), /text-sky-600/);
     assert.match(folderTone("server"), /text-violet-600/);
@@ -55,12 +73,24 @@ describe("fileicons", () => {
     assert.match(folderTone("assets"), /text-pink-600/);
     assert.match(folderTone("components"), /text-cyan-600/);
     assert.match(folderTone("dist"), /text-stone-500/);
-    assert.equal(folderTone("node_modules"), "text-subtle");
-    assert.equal(folderTone(".vscode"), "text-subtle");
+  });
+
+  it("never leaves a folder white or default gold", () => {
+    for (const name of ["src", "bridge-gui", "anything-at-all", "node_modules", ".vscode", "My Folder"]) {
+      const tone = folderTone(name);
+      assert.doesNotMatch(tone, /text-subtle/, `${name} is white`);
+      assert.match(tone, /dark:text-[a-z]+-400/, `${name} has a dark tone`);
+      assert.equal(folderTone(name), tone, `${name} is stable`);
+    }
+  });
+
+  it("spreads neighboring folders across tones", () => {
+    const tones = new Set(["bridge-gui", "daemon", "server", "packages", "scripts", "migrate", "notes"].map(folderTone));
+    assert.ok(tones.size >= 5, `expected a spread, got ${tones.size} distinct tones`);
   });
 
   it("ships a dark pair with every tone", () => {
-    for (const tone of [fileIconTone("a.ts", true), folderTone("src")]) {
+    for (const tone of [fileIconTone("a.ts", true), folderTone("src"), fileIconTone("weird.zzz", false)]) {
       assert.match(tone, /dark:text-\w+-400/);
     }
   });

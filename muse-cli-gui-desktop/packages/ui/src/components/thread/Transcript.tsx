@@ -431,16 +431,30 @@ function FollowUpChips(props: { turn: TurnView; readOnly: boolean; sessionId: st
   return (
     <div data-testid="suggest-chips" className="flex flex-wrap gap-2 pt-1">
       {chips.map((suggestion) => (
-        <Button
+        <span
           key={suggestion}
-          size="sm"
-          variant="secondary"
           data-testid="suggest-chip"
-          title="Edit this follow-up in the composer"
-          onClick={() => controller.prefillComposer(props.sessionId, suggestion)}
+          className="inline-flex h-7 shrink-0 items-center overflow-hidden rounded-md bg-raised text-sm font-medium whitespace-nowrap text-fg shadow-btn"
         >
-          {suggestion}
-        </Button>
+          <button
+            type="button"
+            title="Send this follow-up"
+            onClick={() => void controller.send(suggestion, { sessionId: props.sessionId })}
+            className="flex h-full items-center px-2.5 transition-colors duration-150 ease-out outline-none hover:bg-hover focus-visible:bg-hover active:scale-[0.97]"
+          >
+            {suggestion}
+          </button>
+          <span aria-hidden="true" className="h-4 w-px shrink-0 bg-line" />
+          <button
+            type="button"
+            title="Edit this follow-up in the composer"
+            aria-label={`Edit follow-up: ${suggestion}`}
+            onClick={() => controller.prefillComposer(props.sessionId, suggestion)}
+            className="flex h-full items-center px-1.5 text-subtle transition-colors duration-150 ease-out outline-none hover:bg-hover hover:text-fg focus-visible:bg-hover focus-visible:text-fg active:scale-[0.97]"
+          >
+            <NotePencilIcon size={13} />
+          </button>
+        </span>
       ))}
     </div>
   );

@@ -1,10 +1,9 @@
-// Color language for the file tree: folders are gold, and every file type plus
-// every folder purpose gets its own tone, following the conventions VS Code's
-// icon themes established (JavaScript yellow, TypeScript blue, Git orange).
-// Each tone ships a light/dark pair so icons read on both themes. Tones only
-// have to be unique within an icon shape: code files share one glyph, so the
-// common languages each get their own hue, while media and folders reuse hues
-// freely since their glyphs already differ.
+// Color language for the file tree: every file and every folder gets a color —
+// nothing is plain white. Common types follow the conventions VS Code's icon
+// themes established (JavaScript yellow, TypeScript blue, Git orange); anything
+// unmapped falls back to a deterministic hash over the palette, so unknown
+// files still look deliberate and keep their color across renders. Each tone
+// ships a light/dark pair so icons read on both themes.
 
 // Full class literals: Tailwind only generates utilities it can read in source,
 // so these must never be built with string interpolation.
@@ -33,6 +32,41 @@ const TONES = {
 
 type ToneName = keyof typeof TONES;
 
+/**
+ * The hash fallback's palette: every chromatic tone except the grays. Stone,
+ * slate and subtle read as white-ish, so the fallback never deals them — an
+ * unmapped file still gets a real color.
+ */
+const HASH_TONES: readonly ToneName[] = [
+  "yellow",
+  "blue",
+  "amber",
+  "sky",
+  "orange",
+  "cyan",
+  "fuchsia",
+  "green",
+  "teal",
+  "red",
+  "rose",
+  "violet",
+  "indigo",
+  "purple",
+  "lime",
+  "emerald",
+  "pink",
+];
+
+/** FNV-1a over the name: stable across renders, scattered across the palette. */
+function hashTone(name: string): string {
+  let hash = 2166136261;
+  for (let i = 0; i < name.length; i += 1) {
+    hash ^= name.charCodeAt(i);
+    hash = Math.imul(hash, 16777619);
+  }
+  return TONES[HASH_TONES[Math.abs(hash) % HASH_TONES.length]!];
+}
+
 const EXT_TONES: Record<string, ToneName> = {
   js: "yellow",
   jsx: "yellow",
@@ -49,6 +83,10 @@ const EXT_TONES: Record<string, ToneName> = {
   markdown: "sky",
   rst: "sky",
   adoc: "sky",
+  txt: "teal",
+  text: "teal",
+  nfo: "teal",
+  log: "amber",
   html: "orange",
   htm: "orange",
   xhtml: "orange",
@@ -81,33 +119,42 @@ const EXT_TONES: Record<string, ToneName> = {
   bash: "emerald",
   zsh: "emerald",
   fish: "emerald",
-  ps1: "emerald",
-  psm1: "emerald",
-  bat: "emerald",
-  cmd: "emerald",
+  ps1: "blue",
+  psm1: "blue",
+  psd1: "blue",
+  bat: "green",
+  cmd: "green",
   swift: "orange",
   kt: "violet",
   kts: "violet",
   dart: "cyan",
   lua: "blue",
   r: "sky",
+  pl: "blue",
+  pm: "blue",
   scala: "red",
   sbt: "red",
   vue: "green",
   svelte: "orange",
   astro: "purple",
-  sql: "slate",
-  yml: "slate",
-  yaml: "slate",
-  toml: "slate",
-  xml: "slate",
-  csv: "slate",
-  tsv: "slate",
-  ini: "slate",
-  cfg: "slate",
-  conf: "slate",
-  env: "slate",
-  lock: "slate",
+  sql: "cyan",
+  yml: "red",
+  yaml: "red",
+  toml: "orange",
+  xml: "lime",
+  xsd: "lime",
+  xsl: "lime",
+  csv: "green",
+  tsv: "green",
+  ini: "yellow",
+  cfg: "yellow",
+  conf: "yellow",
+  env: "yellow",
+  lock: "pink",
+  graphql: "pink",
+  gql: "pink",
+  proto: "cyan",
+  prisma: "cyan",
   png: "pink",
   jpg: "pink",
   jpeg: "pink",
@@ -128,19 +175,32 @@ const EXT_TONES: Record<string, ToneName> = {
   m4a: "violet",
   flac: "violet",
   pdf: "red",
-  ttf: "slate",
-  otf: "slate",
-  woff: "slate",
-  woff2: "slate",
-  zip: "slate",
-  tar: "slate",
-  gz: "slate",
-  rar: "slate",
-  "7z": "slate",
-  exe: "slate",
-  dll: "slate",
-  so: "slate",
-  dylib: "slate",
+  doc: "blue",
+  docx: "blue",
+  odt: "blue",
+  rtf: "blue",
+  xls: "green",
+  xlsx: "green",
+  ods: "green",
+  ppt: "orange",
+  pptx: "orange",
+  odp: "orange",
+  ttf: "indigo",
+  otf: "indigo",
+  woff: "indigo",
+  woff2: "indigo",
+  zip: "yellow",
+  tar: "yellow",
+  gz: "yellow",
+  bz2: "yellow",
+  xz: "yellow",
+  rar: "yellow",
+  "7z": "yellow",
+  exe: "red",
+  msi: "red",
+  dll: "orange",
+  so: "orange",
+  dylib: "orange",
 };
 
 /** Exact file names that beat their extension (or their lack of one). Lowercase. */
@@ -148,21 +208,37 @@ const FILE_NAME_TONES: Record<string, ToneName> = {
   dockerfile: "blue",
   "docker-compose.yml": "blue",
   "docker-compose.yaml": "blue",
+  ".dockerignore": "blue",
   makefile: "red",
   gnumakefile: "red",
   cmakelists: "red",
-  license: "sky",
-  licence: "sky",
-  readme: "sky",
-  changelog: "sky",
-  contributing: "sky",
   ".gitignore": "orange",
   ".gitattributes": "orange",
   ".gitmodules": "orange",
+  codeowners: "orange",
   ".editorconfig": "slate",
 };
 
-/** Folder purposes by exact lowercase name. Everything else is gold. */
+/**
+ * Basenames that beat their extension, whatever rides after them: LICENSE,
+ * LICENSE-MIT and LICENSE.md all read as the license. The dash strip runs
+ * after the exact match, so docker-compose.yml keeps its own tone.
+ */
+const FILE_BASE_TONES: Record<string, ToneName> = {
+  license: "lime",
+  licence: "lime",
+  copying: "lime",
+  copyright: "lime",
+  notice: "lime",
+  authors: "lime",
+  contributors: "lime",
+  patents: "lime",
+  readme: "sky",
+  changelog: "sky",
+  contributing: "sky",
+};
+
+/** Folder purposes by exact lowercase name. Everything else hashes to a color. */
 const FOLDER_TONES: Record<string, ToneName> = {
   ".git": "orange",
   api: "sky",
@@ -235,40 +311,48 @@ const FOLDER_TONES: Record<string, ToneName> = {
   log: "stone",
 };
 
-const DIMMED_FOLDERS = new Set(["node_modules", "vendor", "venv", ".venv", "__pycache__"]);
-
-/** The tone class for a file's icon: exact name first, then extension, then a code/generic fallback. */
-export function fileIconTone(name: string, isCode: boolean): string {
+/**
+ * The tone class for a file's icon: exact name first, then known basename,
+ * then extension, then a hash of the name. `isCode` stays so callers read
+ * unchanged; the fallback colors code and data alike, so nothing is white.
+ */
+export function fileIconTone(name: string, _isCode: boolean): string {
   const lower = name.toLowerCase();
   const exact = FILE_NAME_TONES[lower];
   if (exact) {
     return TONES[exact];
   }
-  if (lower.startsWith(".")) {
-    // Dotfiles stay quiet unless they are known; a tree full of loud dotfiles scans worse.
-    return TONES.subtle;
-  }
   const dot = lower.lastIndexOf(".");
-  const ext = dot >= 0 ? lower.slice(dot + 1) : "";
-  const tone = ext ? EXT_TONES[ext] : undefined;
-  if (tone) {
-    return TONES[tone];
+  const ext = dot > 0 ? lower.slice(dot + 1) : "";
+  if (!ext) {
+    // LICENSE-MIT, changelog-2024: a dash suffix on an extensionless name still reads as the base.
+    const based = FILE_BASE_TONES[lower.split("-")[0]!];
+    if (based) {
+      return TONES[based];
+    }
+  } else {
+    const base = lower.slice(0, dot).split(".")[0]!;
+    const based = FILE_BASE_TONES[base] ?? FILE_BASE_TONES[base.split("-")[0]!];
+    if (based) {
+      return TONES[based];
+    }
+    const tone = EXT_TONES[ext];
+    if (tone) {
+      return TONES[tone];
+    }
   }
-  return isCode ? TONES.sky : TONES.subtle;
+  return hashTone(lower);
 }
 
-/** The tone class for a folder's icon: gold by default, purpose colors by name, dimmed for the ignored. */
+/**
+ * The tone class for a folder's icon: purpose colors by name, otherwise a hash
+ * of the name, so neighboring folders differ instead of sharing one gold.
+ */
 export function folderTone(name: string): string {
   const lower = name.toLowerCase();
   const exact = FOLDER_TONES[lower];
   if (exact) {
     return TONES[exact];
   }
-  if (DIMMED_FOLDERS.has(lower)) {
-    return TONES.subtle;
-  }
-  if (lower.startsWith(".")) {
-    return TONES.subtle;
-  }
-  return TONES.amber;
+  return hashTone(lower);
 }

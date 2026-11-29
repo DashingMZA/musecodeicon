@@ -419,6 +419,12 @@ Ported from the bridge GUI (`gui/`, `muse-bridge.js`) into the desktop app, adap
 - **UI** (`QueuedList`/`QueuedRow` in `components/requests/Requests.tsx`): rows grow a grip handle (Phosphor `DotsSixVertical`, first in `icons.ts`) with the sidebar's pointer-drag convention — 6px slop, gold drop indicator, end-drop zone — plus arrow-key moves on the focused grip. One move at a time, hidden while read-only, single, editing, or mid-move; the edit flag lifted to the list so a reorder can never eat an open draft (self-healing if the editing row unmounts).
 - Tests: 6 new controller cases (order + server sequence, idle start, both refusals, mid-move restore, no-ops, composer rescue).
 
+### Unreleased — full-spectrum file icons, split follow-up chips
+
+- **Icons** (`model/fileicons.ts`): nothing in the tree is white anymore. New explicit tones for logs (amber), licenses by basename whatever the suffix (lime), text (teal), YAML (red), TOML (orange), XML (lime), CSV (green), INI family (yellow), locks (pink), SQL (cyan), fonts (indigo), archives (yellow), installers (red), libraries (orange), Office docs, GraphQL, protobuf, PowerShell (blue) and batch (green); dotfiles, `node_modules` and unknown folders lost their quiet/dimmed look. Anything still unmapped hashes its name (FNV-1a) over the 17 chromatic tones — grays excluded, stable across renders — so neighbors differ instead of sharing one gold. `isCode` stays on the signature so callers read unchanged.
+- **Chips** (`FollowUpChips` in `Transcript.tsx`): each follow-up is a split pill — the label sends as-is (explicit session id, queues behind a running turn), the pencil divider button drops it in the composer for editing. Same secondary-button shell, no nested buttons, labelled for assistive tech.
+- Tests: `fileicons.test.ts` rewritten for the new contract (named tones, basename beats extension, nothing-subtle sweeps, folder spread).
+
 ## Unofficial notice
 
 MuseCodeIcon is an unofficial community project. Not made, endorsed, or
