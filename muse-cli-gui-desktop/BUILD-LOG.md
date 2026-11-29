@@ -424,6 +424,11 @@ Ported from the bridge GUI (`gui/`, `muse-bridge.js`) into the desktop app, adap
 - Tests: `fileicons.test.ts` rewritten for the new contract (named tones, basename beats extension, nothing-subtle sweeps, folder spread).
 - **Status** (`StatusGlyph.tsx`): input turns indigo (matching its row text instead of sharing approval amber), watching turns sky blue, unread turns green (matching its Done text); running stays gold, approval amber, failed red. Idle rows stay unmarked.
 
+### Unreleased — rollback on live-looking turns
+
+- **Fix** (`PromptBubble` in `Transcript.tsx`, `controller.rollbackTo`): the rollback button used to disable while its turn looked live — and a quiet stream can leave a finished turn looking live forever (the watchdog flags it but never clears it), so rollback silently did nothing on exactly the threads needing it most. The button now always attempts; Muse refuses genuinely-running turns with the existing "still running" toast. The in-flight busy guard toasts instead of silently dropping, and the button shows a wait state while rolling back.
+- Tests: one new controller case (a second concurrent rollback toasts instead of vanishing).
+
 ## Unofficial notice
 
 MuseCodeIcon is an unofficial community project. Not made, endorsed, or

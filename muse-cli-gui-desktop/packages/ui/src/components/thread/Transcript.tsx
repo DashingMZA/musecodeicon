@@ -765,6 +765,7 @@ function PromptBubble(props: { item: MspItem; sentAt: number | null; files?: Att
   const [draft, setDraft] = useState("");
   const files = props.files ?? [];
   const turnId = props.item.turnId ?? null;
+  const rollingBack = useApp((s) => Boolean(s.busy[`rollback:${props.sessionId}`]));
   const startEdit = () => {
     setDraft(text);
     setEditing(true);
@@ -855,13 +856,21 @@ function PromptBubble(props: { item: MspItem; sentAt: number | null; files?: Att
                 </Tip>
               ) : null}
               {!props.readOnly && turnId ? (
-                <Tip label={props.running ? "Wait for the turn to finish, then roll back" : "Roll back to this message"}>
+                <Tip
+                  label={
+                    rollingBack
+                      ? "Rolling back…"
+                      : props.running
+                        ? "Roll back anyway — Muse refuses while the turn genuinely runs"
+                        : "Roll back to this message"
+                  }
+                >
                   <button
                     type="button"
                     aria-label="Roll back to this message"
-                    disabled={props.running}
+                    disabled={rollingBack}
                     onClick={rollback}
-                    className="inline-flex size-6 items-center justify-center rounded-md text-subtle transition-colors hover:bg-hover hover:text-fg disabled:cursor-not-allowed disabled:opacity-40"
+                    className="inline-flex size-6 items-center justify-center rounded-md text-subtle transition-colors hover:bg-hover hover:text-fg disabled:cursor-wait disabled:opacity-40"
                   >
                     <ArrowCounterClockwiseIcon size={13} />
                   </button>

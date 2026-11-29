@@ -3575,11 +3575,13 @@ export class MuseCodeIconController {
 
   /**
    * Rolls a thread back to one of its turns: forks the session with history through that turn and
-   * opens the branch. The original thread keeps everything. Only finished turns roll back.
+   * opens the branch. The original thread keeps everything. Any turn can attempt it — a quiet
+   * stream can leave a finished turn looking live forever, so the server decides what cuts.
    */
   async rollbackTo(sessionId: string, turnId: string): Promise<boolean> {
     const key = `rollback:${sessionId}`;
     if (this.state.busy[key]) {
+      this.toast("info", "A rollback is already running", "Wait for it to land, then try again.");
       return false;
     }
     this.setBusy(key, true);

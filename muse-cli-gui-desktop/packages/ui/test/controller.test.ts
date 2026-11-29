@@ -2974,6 +2974,20 @@ describe("MuseCodeIconController", () => {
     stop();
   });
 
+  it("says so instead of silently dropping a second rollback", async () => {
+    const client = new FakeClient();
+    const { controller, stop } = await started(client);
+    client.transcript = async () => load({ session: { ...SESSION, sessionId: "s2", title: "Probe (rollback)" } });
+    const first = controller.rollbackTo("s1", "t1");
+    assert.equal(await controller.rollbackTo("s1", "t1"), false);
+    assert.ok(
+      controller.store.get().toasts.some((t) => t.title === "A rollback is already running"),
+      "the refused attempt toasts",
+    );
+    assert.equal(await first, true);
+    stop();
+  });
+
   it("explains when a turn cannot be cut at", async () => {
     const client = new FakeClient();
     const { controller, stop } = await started(client);
