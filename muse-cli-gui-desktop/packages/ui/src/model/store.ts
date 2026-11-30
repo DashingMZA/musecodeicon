@@ -131,8 +131,18 @@ export interface Prefs {
   skillRouting: boolean;
   /** Saved prompt starters, by name. */
   templates: { name: string; text: string }[];
+  /** One-shot delayed sends waiting for their time; re-armed on boot, text only. */
+  scheduledSends: ScheduledSend[];
   /** Compact squeezes thread and sidebar rows for small screens; comfortable is the default air. */
   density: "comfortable" | "compact";
+}
+
+/** A draft waiting for its time: sent once, then forgotten. Epoch milliseconds. */
+export interface ScheduledSend {
+  id: string;
+  sessionId: string;
+  text: string;
+  at: number;
 }
 
 export const DEFAULT_FILES_WIDTH = 480;
@@ -194,6 +204,7 @@ export function defaultPrefs(now = new Date().toISOString()): Prefs {
     threadModes: {},
     skillRouting: true,
     templates: [],
+    scheduledSends: [],
     density: "comfortable",
   };
 }
@@ -308,7 +319,7 @@ export interface AppState {
 }
 
 /** `confirmFullAccess` is the full-access confirmation, which `/permissions full` must still pass through. */
-export type ComposerPicker = "model" | "effort" | "permissions" | "confirmFullAccess" | "confirmBypass" | "confirmYolo" | "account" | "taskMode" | "templates" | "polish";
+export type ComposerPicker = "model" | "effort" | "permissions" | "confirmFullAccess" | "confirmBypass" | "confirmYolo" | "account" | "taskMode" | "templates" | "polish" | "schedule";
 
 /** The device-code login modal's state: a device prompt waiting or done, or a runtime fallback message. */
 export type AccountLoginState =
@@ -459,5 +470,23 @@ export function revivePrefs(raw: unknown, fallback: Prefs): Prefs {
           (v as { rate: number }).rate >= 0.6 &&
           (v as { rate: number }).rate <= 1.5),
     ),
+    scheduledSends: pick("scheduledSends", (v) => Array.isArray(v) && v.length <= 20 && v.every(isScheduledSend)),
   };
+}
+
+function isScheduledSend(v: unknown): boolean {
+  if (typeof v !== "object" || v === null) {
+    return false;
+  }
+  const send = v as Partial<ScheduledSend>;
+  return (
+    typeof send.id === "string" &&
+    send.id.length > 0 &&
+    typeof send.sessionId === "string" &&
+    send.sessionId.length > 0 &&
+    typeof send.text === "string" &&
+    send.text.trim().length > 0 &&
+    typeof send.at === "number" &&
+    Number.isFinite(send.at)
+  );
 }

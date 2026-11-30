@@ -33,6 +33,26 @@ export function relativeTime(iso: string | null | undefined, now = Date.now()): 
   return new Date(then).toLocaleDateString(undefined, { month: "short", day: "numeric" });
 }
 
+/** Compact countdown for scheduled sends: any moment, in 5m, in 2h, in 3d, then overdue. */
+export function formatCountdown(atMs: number, nowMs: number): string {
+  const seconds = Math.round((atMs - nowMs) / 1000);
+  if (seconds <= 0) {
+    return "overdue";
+  }
+  if (seconds < 45) {
+    return "any moment";
+  }
+  const minutes = Math.round(seconds / 60);
+  if (minutes < 60) {
+    return `in ${minutes}m`;
+  }
+  const hours = Math.round(minutes / 60);
+  if (hours < 48) {
+    return `in ${hours}h`;
+  }
+  return `in ${Math.round(hours / 24)}d`;
+}
+
 export function formatDuration(ms: number | null | undefined): string {
   if (ms === null || ms === undefined || !Number.isFinite(ms)) {
     return "";

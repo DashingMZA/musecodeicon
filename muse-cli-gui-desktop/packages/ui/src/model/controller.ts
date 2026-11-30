@@ -72,6 +72,7 @@ import {
   type GroupBy,
   type Prefs,
   type Route,
+  type ScheduledSend,
   type SkillsState,
   type ThemePref,
   type ThreadState,
@@ -300,6 +301,9 @@ export class MuseCodeIconController {
   private refreshing: Promise<void> | null = null;
   private refreshQueued = false;
   private toastSeq = 0;
+  /** Armed one-shot sends by id; cancelled on dispose or when the send is cancelled. */
+  private readonly sendTimers = new Map<string, unknown>();
+  private sendSeq = 0;
   /** Bumped by every title-settings request, so only the latest completion or rollback lands. */
   private titleSettingsRev = 0;
   /** Bumped by every sandbox-settings request, so only the latest completion or rollback lands. */
@@ -461,6 +465,10 @@ export class MuseCodeIconController {
     for (const dispose of this.disposers.splice(0)) {
       dispose();
     }
+    for (const handle of this.sendTimers.values()) {
+      this.platform.cancel(handle);
+    }
+    this.sendTimers.clear();
     for (const handle of [this.flushHandle, this.refreshHandle, this.saveHandle, this.staleHandle, this.loginPollHandle]) {
       if (handle !== null) {
         this.platform.cancel(handle);
@@ -492,6 +500,7 @@ export class MuseCodeIconController {
       void this.loadPlanUsage();
       void this.loadAccounts();
       this.schedulePreload();
+      this.rearmScheduledSends();
     } catch (error) {
       this.update((s) => ({ ...s, boot: "error", bootError: errorMessage(error) }));
     }
@@ -1581,6 +1590,98 @@ export class MuseCodeIconController {
       this.toast("info", `Queued ${sent} of ${clean.length} prompts`, "The rest stayed unsent; try them again.");
     }
     return false;
+  }
+
+  /**
+   * Holds a prompt for later: it sends once at `atMs`, surviving restarts in prefs.
+   * Returns the send id, or null when there is nothing to hold or nowhere to send it.
+   */
+  scheduleSend(sessionId: string, text: string, atMs: number): string | null {
+    const clean = text.trim();
+    if (!clean || !this.state.sessions[sessionId]) {
+      return null;
+    }
+    const thread = this.state.threads[sessionId] ?? null;
+    if (thread?.readOnly) {
+      this.toast("info", "This thread is read-only here", thread.readOnlyReason ?? "Another Muse session has it open.");
+      return null;
+    }
+    if (!Number.isFinite(atMs) || atMs <= this.platform.now()) {
+      this.toast("info", "Pick a time in the future", "That moment has already passed.");
+      return null;
+    }
+    this.sendSeq += 1;
+    const entry: ScheduledSend = { id: `send-${Date.now().toString(36)}-${this.sendSeq}`, sessionId, text: clean, at: atMs };
+    this.setPrefs({ scheduledSends: [...this.state.prefs.scheduledSends, entry].slice(-20) });
+    this.armScheduledSend(entry);
+    const minutes = Math.max(1, Math.round((atMs - this.platform.now()) / 60_000));
+    this.toast("success", minutes === 1 ? "Sending in a minute" : `Sending in ${minutes} minutes`, clean.slice(0, 80));
+    return entry.id;
+  }
+
+  /** Drops a waiting send before its time. */
+  cancelScheduledSend(id: string): void {
+    const handle = this.sendTimers.get(id);
+    if (handle !== undefined) {
+      this.platform.cancel(handle);
+      this.sendTimers.delete(id);
+    }
+    if (this.state.prefs.scheduledSends.some((send) => send.id === id)) {
+      this.setPrefs({ scheduledSends: this.state.prefs.scheduledSends.filter((send) => send.id !== id) });
+      this.toast("info", "Scheduled send cancelled", "The prompt was dropped, nothing went out.");
+    }
+  }
+
+  private armScheduledSend(entry: ScheduledSend): void {
+    if (this.disposed || this.sendTimers.has(entry.id)) {
+      return;
+    }
+    const handle = this.platform.schedule(() => {
+      this.sendTimers.delete(entry.id);
+      void this.fireScheduledSend(entry.id);
+    }, Math.max(0, entry.at - this.platform.now()));
+    this.sendTimers.set(entry.id, handle);
+  }
+
+  private async fireScheduledSend(id: string): Promise<void> {
+    const entry = this.state.prefs.scheduledSends.find((send) => send.id === id);
+    if (!entry || this.disposed) {
+      return;
+    }
+    // Forget first: a send that fails must not come back on the next boot.
+    this.setPrefs({ scheduledSends: this.state.prefs.scheduledSends.filter((send) => send.id !== id) });
+    if (!this.state.sessions[entry.sessionId]) {
+      this.toast("info", "Scheduled send dropped", "Its thread is gone.");
+      return;
+    }
+    await this.send(entry.text, { sessionId: entry.sessionId });
+  }
+
+  /**
+   * Re-arms waiting sends after boot. Overdue ones fire at once when they expired
+   * recently; anything older than half a day is dropped with a word, not a surprise.
+   */
+  rearmScheduledSends(): void {
+    if (this.disposed) {
+      return;
+    }
+    const now = this.platform.now();
+    const fresh: ScheduledSend[] = [];
+    let dropped = 0;
+    for (const entry of this.state.prefs.scheduledSends) {
+      if (entry.at <= now && now - entry.at > 12 * 3_600_000) {
+        dropped += 1;
+        continue;
+      }
+      fresh.push(entry);
+    }
+    if (dropped > 0) {
+      this.setPrefs({ scheduledSends: fresh });
+      this.toast("info", dropped === 1 ? "A scheduled send expired" : `${dropped} scheduled sends expired`, "They waited over half a day.");
+    }
+    for (const entry of fresh) {
+      this.armScheduledSend(entry);
+    }
   }
 
   /**

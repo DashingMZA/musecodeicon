@@ -36,3 +36,14 @@ describe("steerByDefault pref", () => {
     assert.equal(revivePrefs({ steerByDefault: "yes" }, defaultPrefs()).steerByDefault, false);
   });
 });
+
+describe("scheduledSends pref", () => {
+  it("keeps valid waiting sends and drops malformed stores", async () => {
+    const { defaultPrefs, revivePrefs } = await import("../src/model/store.js");
+    const good = [{ id: "a", sessionId: "s1", text: "hi", at: 123 }];
+    assert.deepEqual(defaultPrefs().scheduledSends, []);
+    assert.deepEqual(revivePrefs({ scheduledSends: good }, defaultPrefs()).scheduledSends, good);
+    assert.deepEqual(revivePrefs({ scheduledSends: [{ id: "a" }] }, defaultPrefs()).scheduledSends, []);
+    assert.deepEqual(revivePrefs({ scheduledSends: "soon" }, defaultPrefs()).scheduledSends, []);
+  });
+});

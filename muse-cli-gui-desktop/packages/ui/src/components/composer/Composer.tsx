@@ -1,4 +1,4 @@
-import { ArrowUpIcon, ArrowsInIcon, BookmarkSimpleIcon, BrainIcon, CaretDownIcon, ClockCounterClockwiseIcon, CpuIcon, FolderIcon, GitBranchIcon, LightningIcon, LockIcon, MicrophoneIcon, MicrophoneSlashIcon, NotePencilIcon, QuestionIcon, ShieldChevronIcon, ShieldIcon, ShieldWarningIcon, SparkleIcon, SquareIcon, StackIcon, TerminalWindowIcon, TrashIcon, UserIcon, WrenchIcon } from "../ui/icons.js";
+import { ArrowUpIcon, ArrowsInIcon, BookmarkSimpleIcon, BrainIcon, CaretDownIcon, ClockCounterClockwiseIcon, ClockIcon, CpuIcon, FolderIcon, GitBranchIcon, LightningIcon, LockIcon, MicrophoneIcon, MicrophoneSlashIcon, NotePencilIcon, QuestionIcon, ShieldChevronIcon, ShieldIcon, ShieldWarningIcon, SparkleIcon, SquareIcon, StackIcon, TerminalWindowIcon, TrashIcon, UserIcon, WrenchIcon } from "../ui/icons.js";
 import {
   forwardRef,
   useCallback,
@@ -17,13 +17,13 @@ import { applyMention, buildMentionContext, extractBarePaths, extractMentions, f
 import { CostMeter } from "./CostPanel.js";
 import { resolveSteer } from "./keys.js";
 import { Popover, Slider, Switch } from "radix-ui";
-import { shallowEqual, useApp, useController } from "../../app/context.js";
+import { shallowEqual, useApp, useController, useNow } from "../../app/context.js";
 import { useImeGuard } from "../../app/ime.js";
 import { stopSpeech } from "../../app/speech.js";
 import { dictationState, dictationSupported, startDictation, stopDictation, subscribeDictation } from "../../app/dictation.js";
 import { mergeTranscript } from "../../model/dictation.js";
 import { useSampled } from "../../app/sampled.js";
-import { basename, formatDuration, formatSpeed, formatTokens, modelDisplayName } from "../../model/format.js";
+import { basename, formatCountdown, formatDuration, formatSpeed, formatTokens, modelDisplayName } from "../../model/format.js";
 import { promptHistory } from "../../model/fold.js";
 import { TASK_MODES, type TaskMode } from "../../model/modes.js";
 import { isSshPath } from "../../model/paths.js";
@@ -298,6 +298,8 @@ export function Composer(props: ComposerProps) {
   useEffect(() => subscribeDictation(() => setDictTick((t) => t + 1)), []);
   const dict = dictationState();
   const dictating = dict.listening && dict.key === draftKey;
+  const pendingSends = useApp((s) => (props.sessionId ? s.prefs.scheduledSends.filter((send) => send.sessionId === props.sessionId) : []));
+  const nowTick = useNow(30_000, pendingSends.length > 0);
   // Terminal-style prompt recall: the index into history, and the draft it replaced.
   const [histIndex, setHistIndex] = useState<number | null>(null);
   const [historyOpen, setHistoryOpen] = useState(false);
@@ -822,6 +824,24 @@ export function Composer(props: ComposerProps) {
           …{dict.interim}
         </p>
       ) : null}
+      {pendingSends.length > 0 ? (
+        <div className="flex flex-col gap-1 px-4 pt-2">
+          {pendingSends.map((send) => (
+            <p key={send.id} className="flex items-center gap-2 text-xs text-subtle">
+              <ClockIcon size={12} className="shrink-0" aria-hidden="true" />
+              <span className="shrink-0 font-medium">Sending {formatCountdown(send.at, nowTick)}</span>
+              <span className="min-w-0 flex-1 truncate">{send.text.replace(/\s+/g, " ")}</span>
+              <button
+                type="button"
+                onClick={() => controller.cancelScheduledSend(send.id)}
+                className="shrink-0 rounded-md px-1.5 py-0.5 text-xs text-subtle hover:bg-hover hover:text-fg"
+              >
+                Cancel
+              </button>
+            </p>
+          ))}
+        </div>
+      ) : null}
       <textarea
         id={id}
         ref={ref}
@@ -995,6 +1015,25 @@ export function Composer(props: ComposerProps) {
               })();
             }}
           />
+          {props.sessionId ? (
+            <SchedulePicker
+              side={props.variant === "home" ? "bottom" : "top"}
+              draft={text}
+              hasFiles={files.length > 0}
+              disabled={props.readOnly}
+              onSchedule={(atMs) => {
+                if (!props.sessionId) {
+                  return;
+                }
+                const id = controller.scheduleSend(props.sessionId, text, atMs);
+                if (id) {
+                  setText("");
+                  setHistIndex(null);
+                  setSnippet(null);
+                }
+              }}
+            />
+          ) : null}
           {props.sessionId ? (
             <Tip label="Search sent prompts">
               <IconButton size="md" label="Search sent prompts" onClick={() => setHistoryOpen(true)}>
@@ -1182,6 +1221,66 @@ function TaskModePicker(props: { sessionId: string | null; side: PickerSide }) {
 }
 
 /** Saved prompt starters: fill the composer from one, or keep the current draft as one. */
+const SCHEDULE_QUICK = [
+  { label: "In 15 minutes", minutes: 15 },
+  { label: "In 30 minutes", minutes: 30 },
+  { label: "In 1 hour", minutes: 60 },
+  { label: "In 3 hours", minutes: 180 },
+];
+
+/** Holds the draft for later instead of sending it now. */
+function SchedulePicker(props: { side: PickerSide; draft: string; hasFiles: boolean; disabled: boolean; onSchedule: (atMs: number) => void }) {
+  const controller = useController();
+  const open = useApp((s) => s.picker === "schedule");
+  const [custom, setCustom] = useState("");
+  const blocked = !props.draft.trim() || props.hasFiles || props.disabled;
+  const pick = (atMs: number) => {
+    controller.closePicker("schedule");
+    props.onSchedule(atMs);
+  };
+  return (
+    <Menu open={open} onOpenChange={(next) => (next ? controller.setPicker("schedule") : controller.closePicker("schedule"))}>
+      <MenuTrigger asChild>
+        <ToolbarTrigger icon={<ClockIcon size={13} />} label="Schedule" />
+      </MenuTrigger>
+      <MenuContent side={props.side} className="w-[280px]">
+        <MenuLabel>Send this draft later</MenuLabel>
+        {SCHEDULE_QUICK.map((opt) => (
+          <MenuItem key={opt.label} disabled={blocked} onSelect={() => pick(Date.now() + opt.minutes * 60_000)}>
+            {opt.label}
+          </MenuItem>
+        ))}
+        <MenuSeparator />
+        <div className="flex items-center gap-1.5 px-2 py-1.5">
+          <input
+            type="datetime-local"
+            value={custom}
+            onChange={(e) => setCustom(e.target.value)}
+            aria-label="Custom send time"
+            disabled={blocked}
+            className="h-7 min-w-0 flex-1 rounded-md bg-sunken px-2 text-xs text-fg outline-none [color-scheme:light_dark] placeholder:text-subtle focus-visible:ring-2 focus-visible:ring-accent disabled:opacity-45"
+          />
+          <Button
+            size="sm"
+            variant="secondary"
+            disabled={blocked || !custom}
+            onClick={() => {
+              const at = Date.parse(custom);
+              if (!Number.isNaN(at)) {
+                setCustom("");
+                pick(at);
+              }
+            }}
+          >
+            Set
+          </Button>
+        </div>
+        <p className="px-2.5 py-1.5 text-xs text-subtle">Text only — detach files first. Fires while the app runs; survives restarts.</p>
+      </MenuContent>
+    </Menu>
+  );
+}
+
 const POLISH_OPTIONS: { mode: PolishMode; label: string; hint: string }[] = [
   { mode: "tighten", label: "Tighten", hint: "Fewer words, same ask" },
   { mode: "expand", label: "Expand", hint: "Goal, context, steps" },

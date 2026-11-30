@@ -440,6 +440,12 @@ Ported from the bridge GUI (`gui/`, `muse-bridge.js`) into the desktop app, adap
 - **Preload** (`controller.preloadRecentThreads`, scheduled 1.5s after boot): loads the 4 newest unopened threads in the background (pinned first, two at a time), so clicking one is instant instead of waiting on resume+page round trips. Archived and settled threads stay cold; an explicit open wins ties through the existing load coalescing; disposed controllers cancel. One shot per boot.
 - Tests: 2 new controller cases (newest warmed, archived/settled skipped; cap of four with pinned first).
 
+### Unreleased — composer speedup 10: scheduled send
+
+- **Controller + prefs** (`scheduleSend`/`cancelScheduledSend`/`rearmScheduledSends`, `prefs.scheduledSends`): one-shot delayed sends, text only, persisted in prefs and re-armed on boot. Overdue ones fire at once when recent; older than half a day drop with a toast. Firing forgets first so failures never resurrect; missing threads drop with a word; sends queue behind running turns.
+- **UI** (`SchedulePicker` + pending chips in `Composer.tsx`, `formatCountdown`): quick picks (15m/30m/1h/3h) plus custom datetime, per-thread countdown chips with cancel. Thread composer only; blocked with explanation when files ride along.
+- Tests: 4 controller cases (fire, cancel, guards, re-arm matrix), revivePrefs round-trip, countdown formatting.
+
 ### Unreleased — composer speedup 9: persistent drafts
 
 - **Finding**: draft text already survived restarts (`useDraft` ↔ localStorage); only the attachment tray vanished.

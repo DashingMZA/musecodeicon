@@ -3065,6 +3065,86 @@ describe("MuseCodeIconController", () => {
     stop();
   });
 
+  it("holds a prompt and sends it at its time", async () => {
+    const client = new FakeClient();
+    const { controller, stop } = await started(client);
+    const id = controller.scheduleSend("s1", "  later gator ", Date.now() + 60_000);
+    assert.ok(id);
+    assert.deepEqual(
+      controller.store.get().prefs.scheduledSends.map((s) => [s.sessionId, s.text]),
+      [["s1", "later gator"]],
+    );
+    assert.equal(controller.store.get().toasts.at(-1)?.title, "Sending in a minute");
+    await settle();
+    await settle();
+    assert.equal(client.sent.at(-1)?.displayText ?? client.sent.at(-1)?.text, "later gator");
+    assert.deepEqual(controller.store.get().prefs.scheduledSends, [], "fired sends are forgotten");
+    stop();
+  });
+
+  it("cancels a waiting send before its time", async () => {
+    const client = new FakeClient();
+    const { controller, stop } = await started(client);
+    // Park the timer: the test platform fires scheduled work at once.
+    const backdoor = controller as unknown as { platform: { schedule: (fn: () => void, ms: number) => unknown } };
+    const real = backdoor.platform.schedule;
+    const held: { fn: (() => void) | null } = { fn: null };
+    backdoor.platform.schedule = (fn: () => void) => {
+      held.fn = fn;
+      return 1;
+    };
+    try {
+      const id = controller.scheduleSend("s1", "never mind", Date.now() + 60_000)!;
+      controller.cancelScheduledSend(id);
+      assert.deepEqual(controller.store.get().prefs.scheduledSends, []);
+      assert.equal(controller.store.get().toasts.at(-1)?.title, "Scheduled send cancelled");
+      assert.ok(held.fn, "the timer was armed, then cancelled");
+      held.fn();
+      await settle();
+      assert.equal(client.sent.length, 0, "cancelled sends never fire");
+    } finally {
+      backdoor.platform.schedule = real;
+    }
+    stop();
+  });
+
+  it("refuses empty, homeless and past-due schedules", async () => {
+    const client = new FakeClient();
+    const { controller, stop } = await started(client);
+    assert.equal(controller.scheduleSend("s1", "   ", Date.now() + 60_000), null);
+    assert.equal(controller.scheduleSend("nope", "x", Date.now() + 60_000), null);
+    assert.equal(controller.scheduleSend("s1", "x", Date.now() - 1_000), null);
+    assert.equal(controller.store.get().toasts.at(-1)?.title, "Pick a time in the future");
+    assert.deepEqual(controller.store.get().prefs.scheduledSends, []);
+    stop();
+  });
+
+  it("re-arms waiting sends on boot, firing the overdue and dropping the ancient", async () => {
+    const client = new FakeClient();
+    const { controller, stop } = await started(client);
+    const now = Date.now();
+    controller.setPrefs({
+      scheduledSends: [
+        { id: "future", sessionId: "s1", text: "coming up", at: now + 60_000 },
+        { id: "recent", sessionId: "s1", text: "just missed", at: now - 60_000 },
+        { id: "ancient", sessionId: "s1", text: "long gone", at: now - 13 * 3_600_000 },
+      ],
+    });
+    controller.rearmScheduledSends();
+    // Toasts dismiss themselves on the test platform's instant timers: read them before settling.
+    assert.ok(
+      controller.store.get().toasts.some((t) => t.title === "A scheduled send expired"),
+      "the drop is announced",
+    );
+    await settle();
+    await settle();
+    const sent = client.sent.map((s) => s.displayText ?? s.text);
+    assert.ok(sent.includes("coming up") && sent.includes("just missed"), "future and recent-overdue both go");
+    assert.ok(!sent.includes("long gone"), "the ancient one stays dropped");
+    assert.deepEqual(controller.store.get().prefs.scheduledSends, []);
+    stop();
+  });
+
   it("resolves link titles and stays silent when there is none", async () => {
     const client = new FakeClient();
     const { controller, stop } = await started(client);

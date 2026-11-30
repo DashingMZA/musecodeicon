@@ -15,6 +15,7 @@ import {
   diffStats,
   extractDiff,
   extractRevertSteps,
+  formatCountdown,
   formatDuration,
   formatTokens,
   lastLine,
@@ -480,5 +481,14 @@ describe("Computer Use data the call would send", () => {
     const quoted = quoteSelection("x".repeat(3000), 100)!;
     assert.ok(quoted.endsWith("…\n\n"));
     assert.ok(quoted.length < 200);
+  });
+
+  it("counts down to a scheduled send", () => {
+    const now = 1_000_000_000;
+    assert.equal(formatCountdown(now + 10_000, now), "any moment");
+    assert.equal(formatCountdown(now + 5 * 60_000, now), "in 5m");
+    assert.equal(formatCountdown(now + 2 * 3_600_000, now), "in 2h");
+    assert.equal(formatCountdown(now + 3 * 86_400_000, now), "in 3d");
+    assert.equal(formatCountdown(now - 1_000, now), "overdue");
   });
 });
