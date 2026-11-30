@@ -424,34 +424,42 @@ Ported from the bridge GUI (`gui/`, `muse-bridge.js`) into the desktop app, adap
 - Tests: `fileicons.test.ts` rewritten for the new contract (named tones, basename beats extension, nothing-subtle sweeps, folder spread).
 - **Status** (`StatusGlyph.tsx`): input turns indigo (matching its row text instead of sharing approval amber), watching turns sky blue, unread turns green (matching its Done text); running stays gold, approval amber, failed red. Idle rows stay unmarked.
 
-### Unreleased — rollback on live-looking turns
+### v3.3.0 — ten composer speedups, color everywhere, lasting fixes
+
+#### Voice, buttons and queue edits (shipped unlogged, recorded here)
+
+- **Voice** (`model/speech.ts`, `app/speech.ts`): neural/premium voice preference, sentence-chunked delivery with a generation guard, spoken expansions (`e.g.`, `&`, `@mentions`).
+- **UX**: reply speak/copy buttons always visible; queued-message edits grow Save/Cancel.
+- Tests: `speech.test.ts` (scoring, expansions, chunking).
+
+#### Rollback on live-looking turns
 
 - **Fix** (`PromptBubble` in `Transcript.tsx`, `controller.rollbackTo`): the rollback button used to disable while its turn looked live — and a quiet stream can leave a finished turn looking live forever (the watchdog flags it but never clears it), so rollback silently did nothing on exactly the threads needing it most. The button now always attempts; Muse refuses genuinely-running turns with the existing "still running" toast. The in-flight busy guard toasts instead of silently dropping, and the button shows a wait state while rolling back.
 - Tests: one new controller case (a second concurrent rollback toasts instead of vanishing).
 
-### Unreleased — composer speedups 1–2: dictation, snippets
+#### composer speedups 1–2: dictation, snippets
 
 - **Dictation** (`app/dictation.ts`, `model/dictation.ts`, mic in `Composer.tsx`): Web Speech recognition appends finished utterances to the draft with live interim text, pulsing listen state, silence auto-resume with a spin guard, per-code error toasts, and a session guard so stale recognizers land on nothing. Stops on send and unmount; disabled with reason where unsupported.
 - **Snippets** (`model/snippets.ts`, `TemplatesPicker`): templates accept `${1:label}` tab stops, `$1` mirrors (bare `$1` without a definition stays literal, so shell keeps its dollars), `$0` final caret, and `${date}`/`${time}`/`${datetime}`/`${cwd}` built-ins. Filling selects the first stop; Tab/Shift-Tab walks them with drift tracking as you type, until the caret moves by hand. Picker rows show field counts.
 - Tests: `dictation.test.ts` (merge, error copy), `snippets.test.ts` (expansion, mirrors, literals, stops, context).
 
-### Unreleased — cold-start thread warmup
+#### cold-start thread warmup
 
 - **Preload** (`controller.preloadRecentThreads`, scheduled 1.5s after boot): loads the 4 newest unopened threads in the background (pinned first, two at a time), so clicking one is instant instead of waiting on resume+page round trips. Archived and settled threads stay cold; an explicit open wins ties through the existing load coalescing; disposed controllers cancel. One shot per boot.
 - Tests: 2 new controller cases (newest warmed, archived/settled skipped; cap of four with pinned first).
 
-### Unreleased — skill routing matches the chat
+#### skill routing matches the chat
 
 - **Fix** (`routeSkill` in `model/slash.ts`): raw word-overlap let generic words crown arbitrary skills from huge catalogs. Now: stubs under two content words never route; tiny catalogs (≤4) keep plain hits with a strict margin; big catalogs weight hits by rarity across the catalog, need score ≥ 2 with margin ≥ 1.5, and need two distinct shared words (one is an ecosystem, not a topic).
 - **Verified** on the author's real 1000-skill scan: 10 sample prompts — old code misrouted two (testcontainers on "unit tests", silence-or-generic elsewhere), new code stays silent on all generic/anaphoric prompts and routes distinctive ones to the right skill (cate-cli twice); ~6ms per send, safe for send timing.
 - Tests: 3 new `slash.test.ts` cases (stubs, margin, weighted rarity + corroboration).
 
-### Unreleased — deleted threads stay deleted on usage re-import
+#### deleted threads stay deleted on usage re-import
 
 - **Fix** (`importOmpUsage` in `ompUsage.ts`): the usage importer was the one session writer that ignored tombstones, so re-importing resurrected a deleted OMP thread's row. It now skips the row while still counting the calls. (Verified the main delete chain end to end: tombstones persist, discovery/load/update/archive all respect them.)
 - Tests: 1 new `ompUsage.test.ts` case (delete → re-import stays gone, calls intact).
 
-### Unreleased — multicolor transcript chrome, skills docked in files
+#### multicolor transcript chrome, skills docked in files
 
 - **Work log** (`items.tsx`, `TOOL_TONES` + `Row iconTone`): all 13 tool kinds read in their own hues — shell green, read sky, edit amber, write lime, search cyan, list violet, web blue, question fuchsia, plan emerald, agent orange, goal rose, monitor teal, generic purple. Side chats fuchsia, history indigo, peer messages pink, thought dots violet, diff pencils amber. Warn/danger tones still override everywhere.
 - **Prose + footer** (`theme.css`, `Transcript.tsx`): numbered-list markers cycle gold/teal/purple; footer shows Completed in sharp yellow, sky clock with violet meridiem, green speed, red cost, gold speaker, sky copy; the chip edit pencil turns gold.
@@ -459,57 +467,57 @@ Ported from the bridge GUI (`gui/`, `muse-bridge.js`) into the desktop app, adap
 - **Skills strip** (`FileSkills` in `FilesPanel.tsx`): collapsible bottom section with count badge, workspace skill list, add-folder form and Settings link; loads on first expand, top menu untouched.
 - Tests: none — className/CSS/JSX only, covered by the UI suite staying green.
 
-### Unreleased — file tree context menu
+#### file tree context menu
 
 - **UI** (`FileTreeMenu` in `FilesPanel.tsx`, wrapping `TreeFile`/`TreeDir` rows): right-click replaces the browser menu. Files offer Open, Open in default app, Copy path, Copy relative path, Copy name, Copy as @mention, and Reveal in Explorer/Finder; folders offer Expand/Collapse, the three copies, and Reveal. Copies toast with the text; reveal passes the folder itself (or the file's parent) and disables honestly on SSH.
 - **Model** (`absoluteEntryPath`, `revealTarget` in `model/paths.ts`): cwd joining in native separators, null-safe.
 - Tests: 2 new `paths.test.ts` cases (joining per platform, reveal targets).
 
-### Unreleased — composer speedup 10: scheduled send
+#### composer speedup 10: scheduled send
 
 - **Controller + prefs** (`scheduleSend`/`cancelScheduledSend`/`rearmScheduledSends`, `prefs.scheduledSends`): one-shot delayed sends, text only, persisted in prefs and re-armed on boot. Overdue ones fire at once when recent; older than half a day drop with a toast. Firing forgets first so failures never resurrect; missing threads drop with a word; sends queue behind running turns.
 - **UI** (`SchedulePicker` + pending chips in `Composer.tsx`, `formatCountdown`): quick picks (15m/30m/1h/3h) plus custom datetime, per-thread countdown chips with cancel. Thread composer only; blocked with explanation when files ride along.
 - Tests: 4 controller cases (fire, cancel, guards, re-arm matrix), revivePrefs round-trip, countdown formatting.
 
-### Unreleased — composer speedup 9: persistent drafts
+#### composer speedup 9: persistent drafts
 
 - **Finding**: draft text already survived restarts (`useDraft` ↔ localStorage); only the attachment tray vanished.
 - **UI** (`useDraftFiles` in `Composer.tsx`, snapshots in `attachments.tsx`): tray files persist as inline-base64 JSON beside the text (1.5MB budget, over-budget trays drop the snapshot instead of a partial one) and come back with fresh preview URLs. Value and updater sets both persist.
 - Tests: `attachments.test.ts` (round-trip, budget refusal, invalid shapes).
 
-### Unreleased — composer speedup 8: batch composer
+#### composer speedup 8: batch composer
 
 - **UI + controller** (`splitBatch` in `model/batch.ts`, `controller.sendBatch`, batch button in `Composer.tsx`): drafts split on `---`-only lines (fenced blocks keep theirs, empties drop, CRLF-safe); one click fires each part in order — first starts when idle, the rest queue — with a count toast and a partial-progress toast on failure. Thread composer only; attached files stay in the tray.
 - Tests: `batch.test.ts` (splits, fences, CRLF), 1 controller case (order, flags, idle start, guards).
 
-### Unreleased — composer speedup 7: smart paste
+#### composer speedup 7: smart paste
 
 - **Paste** (`model/paste.ts`, textarea `onPaste` in `Composer.tsx`): code-looking pastes auto-fence with detected language (conservative signals, never double-fences, single lines untouched); a URL over selected text becomes `[text](url)`; a lone URL pastes now and unfurls to `[title](url)` when the title arrives, dropped silently when the draft moved on. Images keep attaching as files.
 - **Titles** (`linkTitle.ts`, `POST /api/link-title`, `controller.linkTitle`): public-host-only fetch (loopback/private/link-local/multicast/reserved refused on every resolved address incl. mapped v4, redirect chain re-checked), http(s) without credentials, HTML-only, 256KB/6s caps, first `<title>` entity-decoded. Failures stay silent by design — the bare URL stands.
 - Tests: `paste.test.ts` (urls, code spotting, languages, fences), `linkTitle.test.ts` (urls, ranges, titles, fetch matrix), 2 route cases, 1 controller case.
 
-### Unreleased — composer speedup 6: quote-to-ask
+#### composer speedup 6: quote-to-ask
 
 - **UI** (`Transcript.tsx`, `quoteSelection` in `model/format.ts`): selecting transcript text floats an "Ask about this" pill above the selection; one click drops a capped markdown quote in the composer. Tracks selectionchange, hides on scroll/Escape/collapse, skips read-only threads and sub-3-char selects; mousedown is swallowed so clicking never eats the selection first.
 - Tests: `quoteSelection` quoting and capping in `format.test.ts`.
 
-### Unreleased — composer speedup 5: searchable prompt history
+#### composer speedup 5: searchable prompt history
 
 - **UI** (`HistoryPalette.tsx`, history button in `Composer.tsx`): cmdk palette over the open thread's sent prompts (newest first, deduped via `uniquePrompts` in `model/fold.ts`); picking one fills the composer with caret at the end. Per-thread: no prompt text is persisted anywhere, so cross-thread search would need a store first.
 - Tests: `uniquePrompts` dedupe cases in `fold.test.ts`.
 
-### Unreleased — composer speedup 4: live token estimate
+#### composer speedup 4: live token estimate
 
 - **UI** (`DraftEstimate` in `Composer.tsx`, exported `estimateTokens` in `model/usage.ts`): the bottom row shows `~N tokens · ~$M` for the draft, priced with the thread's model rates when published. Honest tooltip: draft text alone, files and mentions add more, reply costs extra. Tokens-only on the new-thread composer.
 - Tests: `estimateTokens` cases appended to the existing `usage.test.ts` (which this change briefly overwrote and restored — the count dip to 494 was that overwrite, not lost coverage).
 
-### Unreleased — composer speedup 3: draft polish
+#### composer speedup 3: draft polish
 
 - **Server** (`polish.ts`, `POST /api/polish`): one cheap `muse exec` (minimal effort, single step, no session log) rewrites the draft three ways — tighten, expand, fix tone — with code, paths, mentions and commands held byte-identical. Unknown modes, empties and oversized drafts are 400s; failed or empty model answers are 500s.
 - **UI** (`PolishPicker` in `Composer.tsx`, `controller.polishDraftText`): sparkle menu in the pickers row with a busy spinner; applying swaps the draft and toasts Undo, and backs off with an honest toast when the draft moved mid-flight. One polish at a time.
 - Tests: `polish.test.ts` (prompts, caps, sanitize), 3 route cases, 1 controller case.
 
-### Unreleased — release notes on the releases page
+#### release notes on the releases page
 
 - **CI** (`notes` job in `.github/workflows/release.yml`): releases shipped with boilerplate bodies only. A post-build job now prepends the tagged version's `changelog.generated.ts` entry (the same notes the app shows in-app) under a `## What's new in X` header, idempotently. Backfilled v3.2.0–v3.2.3 by hand with the same text.
 

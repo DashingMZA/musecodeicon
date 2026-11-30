@@ -1,6 +1,6 @@
 [package]
 name = "musecodeicon"
-version = "3.2.3"
+version = "3.3.0"
 authors = ["Don PELY"]
 description = "MuseCodeIcon: desktop ADE for the Muse Code CLI"
 edition = "2021"
