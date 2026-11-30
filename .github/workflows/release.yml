@@ -385,3 +385,49 @@ jobs:
           cat SHA256SUMS
           gh release upload "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" SHA256SUMS --clobber
 
+  # The release body starts as boilerplate; this prepends the version's own changelog entry
+  # (the same notes the app shows in-app) so the releases page tells what changed.
+  notes:
+    permissions:
+      contents: write
+    needs: [desktop-windows, desktop-macos, desktop-linux]
+    if: ${{ needs.desktop-windows.result == 'success' && needs.desktop-macos.result == 'success' && needs.desktop-linux.result == 'success' }}
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.ref_name }}
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Prepend changelog notes to the release
+        env:
+          RELEASE_TAG: ${{ github.ref_name }}
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          version="${RELEASE_TAG#v}"
+          entry="$(node -e '
+            const fs = require("fs");
+            const src = fs.readFileSync("muse-cli-gui-desktop/packages/ui/src/model/changelog.generated.ts", "utf8");
+            const re = /"version":\s*"([^"]+)"\s*,\s*"body":\s*("(?:[^"\\]|\\.)*")/g;
+            let m;
+            while ((m = re.exec(src))) {
+              if (m[1] === process.argv[1]) {
+                process.stdout.write(JSON.parse(m[2]));
+                process.exit(0);
+              }
+            }
+            process.exit(1);
+          ' "$version")"
+          marker="## What's new in $version"
+          body="$(gh release view "$RELEASE_TAG" --json body --jq .body)"
+          if [[ "$body" == *"$marker"* ]]; then
+            echo "Notes already present."
+            exit 0
+          fi
+          work="$(mktemp -d)"
+          trap 'rm -rf "$work"' EXIT
+          { echo "$marker"; echo; echo "$entry"; echo; echo "---"; echo; printf '%s\n' "$body"; } > "$work/notes.md"
+          gh release edit "$RELEASE_TAG" --notes-file "$work/notes.md"
+
