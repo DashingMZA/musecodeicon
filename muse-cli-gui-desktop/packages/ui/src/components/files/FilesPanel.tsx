@@ -1,4 +1,4 @@
-import { ArrowSquareOutIcon, ArrowsClockwiseIcon, AtIcon, CaretRightIcon, CodeIcon, CopyIcon, EyeIcon, FileAudioIcon, FileCodeIcon, FileIcon, FileImageIcon, FileTextIcon, FileTxtIcon, FileVideoIcon, FolderIcon, FolderOpenIcon, MagnifyingGlassIcon, TreeViewIcon, XIcon } from "../ui/icons.js";
+import { ArrowSquareOutIcon, ArrowsClockwiseIcon, AtIcon, CaretRightIcon, CodeIcon, CopyIcon, EyeIcon, FileAudioIcon, FileCodeIcon, FileIcon, FileImageIcon, FileTextIcon, FileTxtIcon, FileVideoIcon, FolderIcon, FolderOpenIcon, MagnifyingGlassIcon, PuzzlePieceIcon, TreeViewIcon, XIcon } from "../ui/icons.js";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type PointerEvent, type ReactNode } from "react";
 import { shallowEqual, useApp, useController } from "../../app/context.js";
 import { useImeGuard } from "../../app/ime.js";
@@ -11,6 +11,7 @@ import { absoluteEntryPath, isSshPath, revealTarget } from "../../model/paths.js
 import { DEFAULT_FILES_WIDTH } from "../../model/store.js";
 import type { FileContent, FileEntry } from "../../types.js";
 import { FileLinksContext, Markdown, languageFromPath, type FileLinks } from "../ui/Markdown.js";
+import { SkillFolderForm, WorkspaceSkills } from "../skills/SkillsPanel.js";
 import { ContextMenuContent, ContextMenuItem, ContextMenuRoot, ContextMenuSeparator, ContextMenuTrigger, Tip } from "../ui/overlays.js";
 import { Button, IconButton, Spinner, cn, isMac } from "../ui/primitives.js";
 import { highlight } from "sugar-high";
@@ -126,7 +127,57 @@ export function FilesPanel(props: { sessionId: string; cwd: string }) {
           <FileView key={active} sessionId={props.sessionId} cwd={props.cwd} path={active} line={panel?.line ?? null} />
         ) : null}
       </div>
+      <FileSkills sessionId={props.sessionId} cwd={props.cwd} />
     </aside>
+  );
+}
+
+/** Skills docked under the file tree: what this workspace offers, addable without leaving files. */
+function FileSkills(props: { sessionId: string; cwd: string }) {
+  const controller = useController();
+  const [open, setOpen] = useState(false);
+  const catalog = useApp((s) => s.skills[props.cwd] ?? null);
+  const count = catalog && catalog.status === "ready" ? catalog.skills.length : null;
+  const toggle = () => {
+    const next = !open;
+    setOpen(next);
+    if (next) {
+      void controller.loadSkills(props.cwd);
+      void controller.loadSkillFolders();
+    }
+  };
+  return (
+    <section aria-label="Skills" className="shrink-0 border-t border-line">
+      <button
+        type="button"
+        aria-expanded={open}
+        onClick={toggle}
+        className="flex h-9 w-full items-center gap-2 px-2.5 text-left text-sm transition-colors hover:bg-hover"
+      >
+        <PuzzlePieceIcon size={14} className="shrink-0 text-violet-600 dark:text-violet-400" />
+        <span className="font-medium text-fg">Skills</span>
+        {count !== null ? (
+          <span className="shrink-0 rounded bg-active px-1 py-px text-2xs font-medium text-muted tabular-nums">{count}</span>
+        ) : null}
+        <span className="flex-1" />
+        <CaretRightIcon size={12} className={cn("shrink-0 text-subtle transition-transform duration-150", open && "rotate-90")} />
+      </button>
+      {open ? (
+        <div className="max-h-56 overflow-y-auto px-1.5 pb-2">
+          <WorkspaceSkills sessionId={props.sessionId} cwd={props.cwd} onPick={() => {}} />
+          <div className="flex flex-col gap-1.5 px-2 py-1.5">
+            <SkillFolderForm />
+            <button
+              type="button"
+              onClick={() => controller.navigate({ kind: "settings" })}
+              className="rounded-md px-1 py-1 text-left text-xs text-subtle transition-colors hover:bg-hover hover:text-fg"
+            >
+              Manage skill folders in Settings
+            </button>
+          </div>
+        </div>
+      ) : null}
+    </section>
   );
 }
 

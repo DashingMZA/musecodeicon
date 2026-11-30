@@ -515,7 +515,7 @@ function FollowUpChips(props: { turn: TurnView; readOnly: boolean; sessionId: st
             title="Edit this follow-up in the composer"
             aria-label={`Edit follow-up: ${suggestion}`}
             onClick={() => controller.prefillComposer(props.sessionId, suggestion)}
-            className="flex h-full items-center px-1.5 text-subtle transition-colors duration-150 ease-out outline-none hover:bg-hover hover:text-fg focus-visible:bg-hover focus-visible:text-fg active:scale-[0.97]"
+            className="flex h-full items-center px-1.5 text-accent-text transition-colors duration-150 ease-out outline-none hover:bg-hover hover:text-fg focus-visible:bg-hover focus-visible:text-fg active:scale-[0.97]"
           >
             <NotePencilIcon size={13} />
           </button>
@@ -757,10 +757,24 @@ function SpeakButton(props: { text: string; speechKey: string }) {
       aria-label={talking ? "Stop reading" : "Read aloud"}
       title={talking ? "Stop reading" : "Read aloud"}
       onClick={toggle}
-      className="inline-flex size-6 items-center justify-center rounded-md text-subtle transition-colors hover:bg-hover hover:text-fg"
+      className="inline-flex size-6 items-center justify-center rounded-md text-accent-text transition-colors hover:bg-hover hover:text-fg"
     >
-      {talking ? <SpeakerSlashIcon size={13} className="text-accent-text" /> : <SpeakerHighIcon size={13} />}
+      {talking ? <SpeakerSlashIcon size={13} /> : <SpeakerHighIcon size={13} />}
     </button>
+  );
+}
+
+/** The reply clock in two tones: sky time, violet meridiem. Falls back to one tone on 24-hour clocks. */
+function ClockText(props: { ms: number }) {
+  const clock = formatClock(props.ms);
+  const match = /\s([AP]M)$/i.exec(clock);
+  if (!match) {
+    return <span className="text-sky-600 dark:text-sky-400">{clock}</span>;
+  }
+  return (
+    <>
+      <span className="text-sky-600 dark:text-sky-400">{clock.slice(0, match.index)}</span> <span className="text-violet-600 dark:text-violet-400">{match[1]}</span>
+    </>
   );
 }
 
@@ -779,7 +793,7 @@ function TurnFooter(props: { turn: TurnView; speed: TurnSpeed | null; cost: Turn
       {completed !== null ? (
         <Tip label={`Completed ${formatFullDate(completed)}`}>
           <span tabIndex={0} className="tabular-nums">
-            Completed {formatClock(completed)}
+            <span className="font-medium text-yellow-600 dark:text-yellow-300">Completed</span> <ClockText ms={completed} />
           </span>
         </Tip>
       ) : null}
@@ -793,7 +807,7 @@ function TurnFooter(props: { turn: TurnView; speed: TurnSpeed | null; cost: Turn
         <>
           {completed !== null || (duration !== null && !hasWork) ? dot : null}
           <Tip label={`${formatTokens(props.speed.outputTokens)} output tokens over ${formatDuration(props.speed.generationMs)} of model calls`}>
-            <span tabIndex={0} className="tabular-nums">
+            <span tabIndex={0} className="text-ok-text tabular-nums">
               {formatSpeed(props.speed.tokensPerSecond)}
             </span>
           </Tip>
@@ -805,7 +819,7 @@ function TurnFooter(props: { turn: TurnView; speed: TurnSpeed | null; cost: Turn
           <Tip
             label={`At API rates: ${formatTokens(props.cost.promptTokens)} in (${formatTokens(props.cost.cachedTokens)} cached), ${formatTokens(props.cost.outputTokens)} out${props.cost.complete ? "" : "; a call here has no published price"}`}
           >
-            <span tabIndex={0} className="tabular-nums">
+            <span tabIndex={0} className="text-danger-text tabular-nums">
               {formatCost(props.cost.cost, props.cost.currency ?? undefined)}
               {props.cost.complete ? "" : "+"}
             </span>
@@ -814,7 +828,7 @@ function TurnFooter(props: { turn: TurnView; speed: TurnSpeed | null; cost: Turn
       ) : null}
       <span className="ml-0.5 flex items-center">
         {props.turn.final ? <SpeakButton text={props.turn.final.text ?? ""} speechKey={props.turn.final.itemId} /> : null}
-        <CopyButton text={props.turn.final?.text ?? ""} label="Copy reply" />
+        <CopyButton text={props.turn.final?.text ?? ""} label="Copy reply" tone="text-sky-600 dark:text-sky-400" />
       </span>
     </div>
   );

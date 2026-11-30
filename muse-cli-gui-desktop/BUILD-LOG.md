@@ -440,6 +440,14 @@ Ported from the bridge GUI (`gui/`, `muse-bridge.js`) into the desktop app, adap
 - **Preload** (`controller.preloadRecentThreads`, scheduled 1.5s after boot): loads the 4 newest unopened threads in the background (pinned first, two at a time), so clicking one is instant instead of waiting on resume+page round trips. Archived and settled threads stay cold; an explicit open wins ties through the existing load coalescing; disposed controllers cancel. One shot per boot.
 - Tests: 2 new controller cases (newest warmed, archived/settled skipped; cap of four with pinned first).
 
+### Unreleased — multicolor transcript chrome, skills docked in files
+
+- **Work log** (`items.tsx`, `TOOL_TONES` + `Row iconTone`): all 13 tool kinds read in their own hues — shell green, read sky, edit amber, write lime, search cyan, list violet, web blue, question fuchsia, plan emerald, agent orange, goal rose, monitor teal, generic purple. Side chats fuchsia, history indigo, peer messages pink, thought dots violet, diff pencils amber. Warn/danger tones still override everywhere.
+- **Prose + footer** (`theme.css`, `Transcript.tsx`): numbered-list markers cycle gold/teal/purple; footer shows Completed in sharp yellow, sky clock with violet meridiem, green speed, red cost, gold speaker, sky copy; the chip edit pencil turns gold.
+- **Header + plan** (`ThreadView.tsx`, `Requests.tsx`): project gold, branch orange, lock amber, files cyan, VS Code blue, skills violet, cards teal; plan header emerald, cancelled rose, todo sky.
+- **Skills strip** (`FileSkills` in `FilesPanel.tsx`): collapsible bottom section with count badge, workspace skill list, add-folder form and Settings link; loads on first expand, top menu untouched.
+- Tests: none — className/CSS/JSX only, covered by the UI suite staying green.
+
 ### Unreleased — file tree context menu
 
 - **UI** (`FileTreeMenu` in `FilesPanel.tsx`, wrapping `TreeFile`/`TreeDir` rows): right-click replaces the browser menu. Files offer Open, Open in default app, Copy path, Copy relative path, Copy name, Copy as @mention, and Reveal in Explorer/Finder; folders offer Expand/Collapse, the three copies, and Reveal. Copies toast with the text; reveal passes the folder itself (or the file's parent) and disables honestly on SSH.

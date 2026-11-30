@@ -116,7 +116,7 @@ function SkillsButton(props: { sessionId: string; cwd: string }) {
       <Tip label="Skills">
         <MenuTrigger asChild>
           <IconButton label="Skills">
-            <PuzzlePieceIcon size={15} />
+            <PuzzlePieceIcon size={15} className="text-violet-600 dark:text-violet-400" />
           </IconButton>
         </MenuTrigger>
       </Tip>
@@ -196,7 +196,7 @@ function ThreadHeader(props: { session: SessionSummary; thread: ThreadState | nu
         </span>
         {fold?.meta.branch ? (
           <span className="hidden min-w-0 items-center gap-1 text-xs text-subtle lg:flex">
-            <GitBranchIcon size={12} className="shrink-0" />
+            <GitBranchIcon size={12} className="shrink-0 text-orange-600 dark:text-orange-400" />
             <span className="truncate font-mono text-2xs">{fold.meta.branch}</span>
           </span>
         ) : null}
@@ -223,7 +223,7 @@ function ThreadHeader(props: { session: SessionSummary; thread: ThreadState | nu
         </span>
       ) : thread?.readOnly ? (
         <span className="flex shrink-0 items-center gap-1.5 px-1 text-xs text-subtle">
-          <LockIcon size={12} />
+          <LockIcon size={12} className="text-warn-text" />
           <span className="@max-[420px]:hidden">Read-only</span>
         </span>
       ) : null}
@@ -243,13 +243,13 @@ function ThreadHeader(props: { session: SessionSummary; thread: ThreadState | nu
       <HiddenCardsButton sessionId={session.sessionId} running={props.running} />
       <Tip label={filesOpen ? "Hide files" : "Show files"} shortcut={[MOD, "Shift", "E"]}>
         <IconButton label={filesOpen ? "Hide files" : "Show files"} active={filesOpen} onClick={() => controller.toggleFiles()}>
-          <TreeStructureIcon size={15} />
+          <TreeStructureIcon size={15} className="text-cyan-600 dark:text-cyan-400" />
         </IconButton>
       </Tip>
       <span className="@max-[360px]:hidden">
         <Tip label="Open in VS Code">
           <IconButton label="Open in VS Code" onClick={() => void controller.openFolder(session.cwd, "editor")}>
-            <CodeIcon size={15} />
+            <CodeIcon size={15} className="text-blue-600 dark:text-blue-400" />
           </IconButton>
         </Tip>
       </span>
@@ -313,7 +313,7 @@ function ProjectChip(props: { cwd: string }) {
           className="flex min-w-0 shrink items-center gap-1 rounded-md px-1.5 py-0.5 text-xs text-subtle transition-colors hover:bg-hover hover:text-fg data-[state=open]:bg-hover"
           title={props.cwd}
         >
-          <FolderIcon size={12} className="shrink-0" />
+          <FolderIcon size={12} className="shrink-0 text-amber-600 dark:text-amber-400" />
           <span className="truncate">{basename(props.cwd)}</span>
         </button>
       </MenuTrigger>
@@ -398,7 +398,7 @@ function HiddenCardsButton(props: { sessionId: string; running: boolean }) {
   return (
     <Tip label={label}>
       <IconButton label={label} onClick={() => controller.showThreadCards(props.sessionId)}>
-        <SquareHalfBottomIcon size={15} />
+        <SquareHalfBottomIcon size={15} className="text-teal-600 dark:text-teal-400" />
       </IconButton>
     </Tip>
   );

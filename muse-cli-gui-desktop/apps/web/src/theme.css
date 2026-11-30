@@ -483,6 +483,16 @@
   .prose-musecodeicon li::marker {
     color: var(--fg-subtle);
   }
+  /* Numbered steps cycle gold, teal, purple so long plans scan at a glance. */
+  .prose-musecodeicon ol > li:nth-child(3n + 1)::marker {
+    color: var(--accent-text);
+  }
+  .prose-musecodeicon ol > li:nth-child(3n + 2)::marker {
+    color: var(--chart-2);
+  }
+  .prose-musecodeicon ol > li:nth-child(3n)::marker {
+    color: var(--chart-4);
+  }
   .prose-musecodeicon a {
     color: var(--accent-text);
     text-decoration-line: underline;

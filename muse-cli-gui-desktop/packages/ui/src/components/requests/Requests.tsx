@@ -530,9 +530,9 @@ function TodoMark(props: { status: string }) {
     case "inProgress":
       return <Spinner size={13} className="m-px text-accent-text" />;
     case "cancelled":
-      return <XCircleIcon size={15} className="shrink-0 text-subtle" aria-hidden="true" />;
+      return <XCircleIcon size={15} className="shrink-0 text-rose-500 dark:text-rose-400" aria-hidden="true" />;
     default:
-      return <CircleIcon size={15} className="shrink-0 text-[var(--border-strong)]" aria-hidden="true" />;
+      return <CircleIcon size={15} className="shrink-0 text-sky-600 dark:text-sky-400" aria-hidden="true" />;
   }
 }
 
@@ -569,7 +569,7 @@ export function PlanPanel(props: { sessionId: string; items: TodoItem[] }) {
           onClick={() => controller.setCardOpen(cardKey, !open)}
           className="flex h-10 min-w-0 flex-1 items-center gap-2.5 pl-3.5 text-left"
         >
-          <ListChecksIcon size={15} className="shrink-0 text-subtle" />
+          <ListChecksIcon size={15} className="shrink-0 text-emerald-600 dark:text-emerald-400" />
           <span className="text-sm font-medium text-fg">Plan</span>
           <span className="shrink-0 text-xs text-subtle tabular-nums">
             <RollingDigits value={String(done)} /> of {props.items.length} done

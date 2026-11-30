@@ -34,7 +34,7 @@ export function useCopy(timeout = 1400): [boolean, (text: string) => void] {
   return [copied, copy];
 }
 
-export function CopyButton(props: { text: string; label?: string; className?: string }) {
+export function CopyButton(props: { text: string; label?: string; className?: string; tone?: string }) {
   const [copied, copy] = useCopy();
   return (
     <button
@@ -42,7 +42,8 @@ export function CopyButton(props: { text: string; label?: string; className?: st
       aria-label={copied ? "Copied" : (props.label ?? "Copy")}
       onClick={() => copy(props.text)}
       className={cn(
-        "inline-flex size-6 items-center justify-center rounded-md text-subtle transition-colors hover:bg-hover hover:text-fg",
+        "inline-flex size-6 items-center justify-center rounded-md transition-colors hover:bg-hover hover:text-fg",
+        props.tone ?? "text-subtle",
         props.className,
       )}
     >

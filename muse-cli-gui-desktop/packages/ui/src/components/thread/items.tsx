@@ -50,6 +50,23 @@ const TOOL_ICONS: Record<ToolKind, (props: { size: number; className?: string })
   generic: (p) => <WrenchIcon {...p} />,
 };
 
+/** Each tool kind reads in its own color; warn and danger tones still win. Full literals for Tailwind. */
+const TOOL_TONES: Record<ToolKind, string> = {
+  shell: "text-green-600 dark:text-green-400",
+  read: "text-sky-600 dark:text-sky-400",
+  edit: "text-amber-600 dark:text-amber-400",
+  write: "text-lime-600 dark:text-lime-400",
+  search: "text-cyan-600 dark:text-cyan-400",
+  list: "text-violet-600 dark:text-violet-400",
+  web: "text-blue-600 dark:text-blue-400",
+  question: "text-fuchsia-600 dark:text-fuchsia-400",
+  plan: "text-emerald-600 dark:text-emerald-400",
+  agent: "text-orange-600 dark:text-orange-400",
+  goal: "text-rose-600 dark:text-rose-400",
+  monitor: "text-teal-600 dark:text-teal-400",
+  generic: "text-purple-600 dark:text-purple-400",
+};
+
 /**
  * One work-log row: icon, label, an inline chip for what it acted on, and an expandable body.
  * Hovering swaps the icon for the disclosure chevron.
@@ -66,6 +83,8 @@ function Row(props: {
   body?: ReactNode;
   preview?: ReactNode;
   tone?: "default" | "warn" | "danger";
+  /** Icon color for the default tone; warn and danger keep their own. */
+  iconTone?: string;
   /** Starts expanded, for output the user asked to see. */
   defaultOpen?: boolean;
   /** Controls beside the row, kept outside its disclosure button so each stays its own control. */
@@ -87,7 +106,7 @@ function Row(props: {
         <span
           className={cn(
             "relative flex size-4 shrink-0 items-center justify-center",
-            props.tone === "warn" ? "text-warn" : props.tone === "danger" ? "text-danger" : "text-subtle",
+            props.tone === "warn" ? "text-warn" : props.tone === "danger" ? "text-danger" : (props.iconTone ?? "text-subtle"),
           )}
         >
           <span
@@ -444,7 +463,7 @@ function DiffChip(props: { file: FileChanges; sessionId?: string }) {
           title={props.file.path}
           className="inline-flex h-7 max-w-full items-center gap-2 rounded-lg bg-raised px-2 font-mono text-[11.5px] text-fg shadow-btn transition-colors duration-100 hover:bg-hover data-[state=open]:bg-hover"
         >
-          <PencilSimpleLineIcon size={12} className="shrink-0 text-subtle" />
+          <PencilSimpleLineIcon size={12} className="shrink-0 text-amber-600 dark:text-amber-400" />
           <span className="min-w-0 truncate">{basename(props.file.path)}</span>
           <DiffCount added={props.file.added} removed={props.file.removed} />
         </button>
@@ -586,6 +605,7 @@ export const ToolRow = memo(function ToolRow(props: { item: MspItem; gate?: Gate
     <Row
       icon={<Icon size={14} />}
       tone={props.gate ? "warn" : failed ? "danger" : "default"}
+      iconTone={TOOL_TONES[d.kind]}
       label={d.verb}
       chip={d.subject ? d.subject.split("\n")[0] : undefined}
       mono={d.mono}
@@ -615,7 +635,13 @@ export const ReasoningRow = memo(function ReasoningRow(props: { item: MspItem })
       ?.replace(/\*\*/g, "") ?? "";
   return (
     <Row
-      icon={running ? <Spinner size={11} /> : <span className="size-1.5 rounded-full bg-[var(--border-strong)]" />}
+      icon={
+        running ? (
+          <Spinner size={11} className="text-accent-text" />
+        ) : (
+          <span className="size-1.5 rounded-full bg-violet-500 dark:bg-violet-400" aria-hidden="true" />
+        )
+      }
       label={running ? <Shimmer>Thinking</Shimmer> : <span className="text-muted">Thought</span>}
       detail={headline || undefined}
       body={text ? <Markdown text={text} className="text-sm text-muted" /> : undefined}
@@ -634,6 +660,7 @@ export const ShellRow = memo(function ShellRow(props: { item: MspItem; sessionId
   return (
     <Row
       icon={<TerminalWindowIcon size={14} />}
+      iconTone="text-green-600 dark:text-green-400"
       label="You ran"
       chip={item.commandText ?? "a command"}
       mono
@@ -688,6 +715,7 @@ export function BackgroundDoneRow(props: { item: MspItem }) {
   return (
     <Row
       icon={<TerminalWindowIcon size={14} />}
+      iconTone="text-green-600 dark:text-green-400"
       label={BACKGROUND_DONE[done.terminalStatus] ?? "Background command ended"}
       chip={done.command || undefined}
       mono
@@ -706,6 +734,7 @@ export function PeerMessageRow(props: { item: MspItem }) {
   return (
     <Row
       icon={<ChatCircleDotsIcon size={14} />}
+      iconTone="text-pink-600 dark:text-pink-400"
       label="Message from another session"
       detail={message.senderLabel}
       body={message.body ? <Markdown text={message.body} className="text-sm" /> : undefined}
@@ -721,6 +750,7 @@ export function SystemNoticeRow(props: { item: MspItem }) {
   return (
     <Row
       icon={severity === "error" || severity === "warning" ? <WarningCircleIcon size={14} /> : <WrenchIcon size={14} />}
+      iconTone="text-purple-600 dark:text-purple-400"
       label="Notice from Muse"
       detail={text.split("\n")[0]}
       tone={severity === "error" ? "danger" : severity === "warning" ? "warn" : "default"}
@@ -756,6 +786,7 @@ export const SubagentRow = memo(function SubagentRow(props: { item: MspItem; ses
   return (
     <Row
       icon={<RobotIcon size={14} />}
+      iconTone="text-orange-600 dark:text-orange-400"
       label={running ? "Subagent working on" : "Subagent"}
       detail={item.objective ?? item.role ?? "a task"}
       tone={TERMINAL_FAILURES.has(item.status) ? "danger" : "default"}
@@ -893,6 +924,7 @@ export function EarlierHistoryRow(props: { item: MspItem }) {
   return (
     <Row
       icon={<ChatCircleDotsIcon size={14} />}
+      iconTone="text-indigo-600 dark:text-indigo-400"
       label="Earlier messages"
       detail={messages.length > 0 ? plural(messages.length, "message", "messages") : "Muse pruned the start of this session"}
       body={
@@ -916,6 +948,7 @@ export function GenericRow(props: { item: MspItem }) {
   return (
     <Row
       icon={<WrenchIcon size={14} />}
+      iconTone="text-purple-600 dark:text-purple-400"
       label={humanize(item.kind)}
       detail={item.fallbackText}
       trailing={item.status === "inProgress" ? <Spinner size={12} /> : null}
@@ -932,6 +965,7 @@ export function SideChatRow(props: { item: MspItem }) {
   return (
     <Row
       icon={<ChatCircleDotsIcon size={14} />}
+      iconTone="text-fuchsia-600 dark:text-fuchsia-400"
       label="Side chat"
       detail={title ?? "Opened beside this thread"}
       actions={
@@ -951,6 +985,7 @@ export function SideOriginRow(props: { parentId: string }) {
   return (
     <Row
       icon={<ChatCircleDotsIcon size={14} />}
+      iconTone="text-fuchsia-600 dark:text-fuchsia-400"
       label="Side chat"
       detail="Muse sees the thread it came from. Nothing here is added to it."
       actions={
