@@ -625,6 +625,8 @@ export interface DiagnosticReport {
 }
 
 export type GoalAction = "set" | "edit" | "pause" | "resume" | "clear";
+/** What a draft polish asks for: fewer words, more detail, or fixed grammar and tone. */
+export type PolishMode = "tighten" | "expand" | "tone";
 export type SubagentAction = "interrupt" | "stop" | "close" | "resume" | "reopen" | "sendMessage" | "followupTask" | "readResult";
 export type TaskAction = "background" | "stop" | "stopAll";
 export type WorkflowAction = "cancel" | "pause" | "resume" | "skip" | "retry";

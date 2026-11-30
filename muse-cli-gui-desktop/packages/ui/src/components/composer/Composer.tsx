@@ -1,4 +1,4 @@
-import { ArrowUpIcon, ArrowsInIcon, BookmarkSimpleIcon, BrainIcon, CaretDownIcon, CpuIcon, FolderIcon, GitBranchIcon, LightningIcon, LockIcon, MicrophoneIcon, MicrophoneSlashIcon, NotePencilIcon, QuestionIcon, ShieldChevronIcon, ShieldIcon, ShieldWarningIcon, SquareIcon, TerminalWindowIcon, TrashIcon, UserIcon, WrenchIcon } from "../ui/icons.js";
+import { ArrowUpIcon, ArrowsInIcon, BookmarkSimpleIcon, BrainIcon, CaretDownIcon, CpuIcon, FolderIcon, GitBranchIcon, LightningIcon, LockIcon, MicrophoneIcon, MicrophoneSlashIcon, NotePencilIcon, QuestionIcon, ShieldChevronIcon, ShieldIcon, ShieldWarningIcon, SparkleIcon, SquareIcon, TerminalWindowIcon, TrashIcon, UserIcon, WrenchIcon } from "../ui/icons.js";
 import {
   forwardRef,
   useCallback,
@@ -31,7 +31,7 @@ import { matchSlash, parseSlash, resolveSlash, slashCommands, type SlashCommand 
 import { countPlaceholders, expandSnippet, snippetContext, type SnippetStop } from "../../model/snippets.js";
 import type { SkillsState } from "../../model/store.js";
 import { contextUsageOf, lastTurnSpeed, streamingSpeed } from "../../model/usage.js";
-import type { ApprovalMode, ReasoningEffort } from "../../types.js";
+import type { ApprovalMode, PolishMode, ReasoningEffort } from "../../types.js";
 import { Menu, MenuContent, MenuItem, MenuLabel, MenuOption, MenuRadioGroup, MenuSeparator, MenuTrigger, Modal, Tip, FLOATING } from "../ui/overlays.js";
 import { Button, IconButton, MOD, Spinner, cn } from "../ui/primitives.js";
 import { PixelFlow } from "../ui/PixelFlow.js";
@@ -865,6 +865,30 @@ export function Composer(props: ComposerProps) {
               }
             }}
           />
+          <PolishPicker
+            side={props.variant === "home" ? "bottom" : "top"}
+            draft={text}
+            disabled={props.readOnly}
+            onApply={(original, mode) => {
+              void (async () => {
+                const polished = await controller.polishDraftText(original, mode);
+                if (!polished || polished === original) {
+                  return;
+                }
+                if (textRef.current !== original) {
+                  controller.toast("info", "Draft changed", "Polish discarded; what you typed meanwhile stays.");
+                  return;
+                }
+                setText(polished);
+                ref.current?.focus();
+                const label = mode === "tighten" ? "Tightened" : mode === "expand" ? "Expanded" : "Tone fixed";
+                controller.toast("success", `Draft polished: ${label.toLowerCase()}`, undefined, {
+                  label: "Undo",
+                  run: () => setText(original),
+                });
+              })();
+            }}
+          />
           <TaskModePicker sessionId={props.sessionId} side={props.variant === "home" ? "bottom" : "top"} />
           <ModelPicker sessionId={props.sessionId} side={props.variant === "home" ? "bottom" : "top"} />
           <EffortPicker side={props.variant === "home" ? "bottom" : "top"} />
@@ -1002,6 +1026,44 @@ function TaskModePicker(props: { sessionId: string | null; side: PickerSide }) {
 }
 
 /** Saved prompt starters: fill the composer from one, or keep the current draft as one. */
+const POLISH_OPTIONS: { mode: PolishMode; label: string; hint: string }[] = [
+  { mode: "tighten", label: "Tighten", hint: "Fewer words, same ask" },
+  { mode: "expand", label: "Expand", hint: "Goal, context, steps" },
+  { mode: "tone", label: "Fix tone", hint: "Grammar and polish" },
+];
+
+/** One cheap model rewrite of the draft, with Undo when it lands. */
+function PolishPicker(props: { side: PickerSide; draft: string; disabled: boolean; onApply: (original: string, mode: PolishMode) => void }) {
+  const controller = useController();
+  const open = useApp((s) => s.picker === "polish");
+  const busy = useApp((s) => Boolean(s.busy["polish"]));
+  const empty = !props.draft.trim();
+  return (
+    <Menu open={open} onOpenChange={(next) => (next ? controller.setPicker("polish") : controller.closePicker("polish"))}>
+      <MenuTrigger asChild>
+        <ToolbarTrigger icon={busy ? <Spinner size={13} /> : <SparkleIcon size={13} />} label="Polish" />
+      </MenuTrigger>
+      <MenuContent side={props.side} className="w-[280px]">
+        <MenuLabel>Polish the draft</MenuLabel>
+        {POLISH_OPTIONS.map((opt) => (
+          <MenuItem
+            key={opt.mode}
+            hint={opt.hint}
+            disabled={empty || busy || props.disabled}
+            onSelect={() => {
+              controller.closePicker("polish");
+              props.onApply(props.draft, opt.mode);
+            }}
+          >
+            {opt.label}
+          </MenuItem>
+        ))}
+        <p className="px-2.5 py-1.5 text-xs text-subtle">One cheap model call on your plan; Undo brings the draft back.</p>
+      </MenuContent>
+    </Menu>
+  );
+}
+
 function TemplatesPicker(props: { side: PickerSide; draft: string; cwd: string | null; onFill: (text: string, stops: SnippetStop[]) => void; disabled: boolean }) {
   const controller = useController();
   const open = useApp((s) => s.picker === "templates");

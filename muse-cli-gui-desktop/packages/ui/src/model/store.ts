@@ -308,7 +308,7 @@ export interface AppState {
 }
 
 /** `confirmFullAccess` is the full-access confirmation, which `/permissions full` must still pass through. */
-export type ComposerPicker = "model" | "effort" | "permissions" | "confirmFullAccess" | "confirmBypass" | "confirmYolo" | "account" | "taskMode" | "templates";
+export type ComposerPicker = "model" | "effort" | "permissions" | "confirmFullAccess" | "confirmBypass" | "confirmYolo" | "account" | "taskMode" | "templates" | "polish";
 
 /** The device-code login modal's state: a device prompt waiting or done, or a runtime fallback message. */
 export type AccountLoginState =

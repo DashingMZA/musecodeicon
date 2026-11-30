@@ -440,6 +440,12 @@ Ported from the bridge GUI (`gui/`, `muse-bridge.js`) into the desktop app, adap
 - **Preload** (`controller.preloadRecentThreads`, scheduled 1.5s after boot): loads the 4 newest unopened threads in the background (pinned first, two at a time), so clicking one is instant instead of waiting on resume+page round trips. Archived and settled threads stay cold; an explicit open wins ties through the existing load coalescing; disposed controllers cancel. One shot per boot.
 - Tests: 2 new controller cases (newest warmed, archived/settled skipped; cap of four with pinned first).
 
+### Unreleased — composer speedup 3: draft polish
+
+- **Server** (`polish.ts`, `POST /api/polish`): one cheap `muse exec` (minimal effort, single step, no session log) rewrites the draft three ways — tighten, expand, fix tone — with code, paths, mentions and commands held byte-identical. Unknown modes, empties and oversized drafts are 400s; failed or empty model answers are 500s.
+- **UI** (`PolishPicker` in `Composer.tsx`, `controller.polishDraftText`): sparkle menu in the pickers row with a busy spinner; applying swaps the draft and toasts Undo, and backs off with an honest toast when the draft moved mid-flight. One polish at a time.
+- Tests: `polish.test.ts` (prompts, caps, sanitize), 3 route cases, 1 controller case.
+
 ### Unreleased — release notes on the releases page
 
 - **CI** (`notes` job in `.github/workflows/release.yml`): releases shipped with boilerplate bodies only. A post-build job now prepends the tagged version's `changelog.generated.ts` entry (the same notes the app shows in-app) under a `## What's new in X` header, idempotently. Backfilled v3.2.0–v3.2.3 by hand with the same text.

@@ -791,6 +791,10 @@ export class DemoClient implements MuseCodeIconClient {
     throw new Error("Diagnostics are disabled in this demo.");
   }
 
+  async polishText(): Promise<string> {
+    throw new Error("Draft polish is disabled in this demo.");
+  }
+
   async deleteSession(): Promise<void> {
     throw new Error("Deleting threads is disabled in this demo.");
   }

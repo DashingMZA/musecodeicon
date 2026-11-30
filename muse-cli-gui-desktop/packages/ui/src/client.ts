@@ -159,6 +159,8 @@ export interface MuseCodeIconClient {
   setReasoningEffort(sessionId: string, effort: ReasoningEffort): Promise<void>;
   /** `set` and `edit` need the objective. A verb that wakes a turn returns its id. */
   goal(sessionId: string, action: GoalAction, objective?: string): Promise<{ turnId: string | null }>;
+  /** Rewrites a draft with one cheap model call; the caller applies it or keeps typing. */
+  polishText(text: string, mode: import("./types.js").PolishMode): Promise<string>;
   /** A control on a `subagent` item. `body` is the message or follow-up task text. */
   subagent(sessionId: string, action: SubagentAction, subagentId: string, options?: { reason?: string; body?: string }): Promise<void>;
   /** `background` and `stop` take the tool call's item id; `stopAll` stops every background task in the session. */

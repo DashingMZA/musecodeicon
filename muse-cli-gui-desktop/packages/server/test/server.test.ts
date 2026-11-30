@@ -3043,6 +3043,42 @@ describe("thread export", () => {
   });
 });
 
+describe("polish route", () => {
+  const rewrite = (text: string) =>
+    JSON.stringify({ payload_type: "run.terminal.completed", payload: { kind: "run_terminal", terminal: "completed", text } });
+
+  it("rewrites a draft through one muse exec call", async () => {
+    const calls: string[][] = [];
+    const exec: ExecFn = async (command, args) => {
+      calls.push([command, ...args]);
+      return { stdout: rewrite("Fix the footer."), exitCode: 0 };
+    };
+    const { base } = await start(new FakeConnection(), { exec });
+    const res = await send(base, "/api/polish", { text: "fix footer pls", mode: "tone" });
+    assert.equal(res.status, 200);
+    assert.equal(res.json.text, "Fix the footer.");
+    assert.equal(calls.length, 1);
+    assert.equal(calls[0]?.[1], "exec");
+    assert.ok(calls[0]?.at(-1)?.includes("fix footer pls"), "the draft rides along");
+    assert.ok(calls[0]?.at(-1)?.includes("grammar"), "toned, not tightened");
+  });
+
+  it("refuses unknown modes, empties and oversized drafts", async () => {
+    const { base } = await start(new FakeConnection());
+    assert.equal((await send(base, "/api/polish", { text: "hi", mode: "summarize" })).status, 400);
+    assert.equal((await send(base, "/api/polish", { text: "   ", mode: "tone" })).status, 400);
+    assert.equal((await send(base, "/api/polish", { mode: "tone" })).status, 400);
+    assert.equal((await send(base, "/api/polish", { text: "x".repeat(8_001), mode: "tone" })).status, 400);
+  });
+
+  it("surfaces a failed or empty model call", async () => {
+    const failing = await start(new FakeConnection(), { exec: async () => ({ stdout: "", exitCode: 1 }) });
+    assert.equal((await send(failing.base, "/api/polish", { text: "hi", mode: "tone" })).status, 500);
+    const empty = await start(new FakeConnection(), { exec: async () => ({ stdout: rewrite("   "), exitCode: 0 }) });
+    assert.equal((await send(empty.base, "/api/polish", { text: "hi", mode: "tone" })).status, 500);
+  });
+});
+
 describe("diagnostics", () => {
   async function diagProject() {
     const { mkdtemp, writeFile } = await import("node:fs/promises");

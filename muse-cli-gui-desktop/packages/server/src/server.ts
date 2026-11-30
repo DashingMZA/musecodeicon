@@ -67,6 +67,7 @@ import {
   type SshRunFn,
 } from "./ssh.js";
 import { buildThreadTitlePrompt, deriveTitle, parseExecTitle, sanitizeThreadTitle } from "./threadTitles.js";
+import { POLISH_MAX_CHARS, buildPolishPrompt, isPolishMode, sanitizePolish } from "./polish.js";
 import { extractSymbols, symbolSnippet } from "./symbols.js";
 import { importOmpUsage, resolveOmpSessionsDirs } from "./ompUsage.js";
 import {
@@ -1446,6 +1447,22 @@ export class MuseCodeIconServer {
       const cwd = str(body["cwd"]) ?? "";
       await this.pruneWorktrees(cwd);
       this.json(res, 200, { pruned: true });
+      return true;
+    }
+    if (method === "POST" && path === "/api/polish") {
+      const body = await this.readBody(req);
+      const text = str(body["text"]) ?? "";
+      const mode = body["mode"];
+      if (!isPolishMode(mode)) {
+        throw new HttpError(400, "Unknown polish mode.");
+      }
+      if (!text.trim()) {
+        throw new HttpError(400, "Nothing to polish.");
+      }
+      if (text.length > POLISH_MAX_CHARS * 2) {
+        throw new HttpError(400, "That draft is too long to polish.");
+      }
+      this.json(res, 200, { text: await this.polishText(text, mode) });
       return true;
     }
     if (method === "POST" && path === "/api/diagnostics") {
@@ -3862,6 +3879,37 @@ export class MuseCodeIconServer {
     this.store.updateSession(sessionId, { title, titleSource: "auto" });
     await this.renameInMuse(sessionId, title);
     this.sessionsChanged();
+  }
+
+  /** One cheap `muse exec` over a draft; the caller applies the rewrite or keeps typing. */
+  private async polishText(text: string, mode: import("./polish.js").PolishMode): Promise<string> {
+    const musePath = await this.cliMusePath();
+    const plan = planMuseCli({
+      platform: this.options.platform,
+      distro: await this.wslDistro(),
+      musePath,
+      args: [
+        "exec",
+        "--json",
+        "--no-session-log",
+        "--disable-web-tools",
+        "--reasoning-effort",
+        "minimal",
+        "--max-model-steps",
+        "1",
+        buildPolishPrompt(text, mode),
+      ],
+      runtime: await this.museRuntime(),
+    });
+    const result = await this.options.exec(plan.command, plan.args);
+    if (this.closed || result.exitCode !== 0) {
+      throw new HttpError(500, "Muse could not polish that draft.");
+    }
+    const polished = sanitizePolish(parseExecTitle(result.stdout) ?? "");
+    if (!polished) {
+      throw new HttpError(500, "Muse returned no rewrite.");
+    }
+    return polished;
   }
 
   private async managerForSession(sessionId: string): Promise<SessionManager> {

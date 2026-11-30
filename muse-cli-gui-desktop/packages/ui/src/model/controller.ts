@@ -9,6 +9,7 @@ import type {
   MuseCodeIconEvent,
   OutgoingAttachment,
   OutputRange,
+  PolishMode,
   ReasoningEffort,
   SessionSummary,
   SkillEntry,
@@ -3232,6 +3233,29 @@ export class MuseCodeIconController {
   /** Forgets a saved prompt starter. */
   deleteTemplate(name: string): void {
     this.setPrefs({ templates: this.state.prefs.templates.filter((t) => t.name !== name) });
+  }
+
+  /**
+   * Rewrites a draft with one cheap model call. Null when there is nothing to rewrite
+   * or the call fails (with a toast); the caller applies the rewrite or keeps typing.
+   */
+  async polishDraftText(text: string, mode: PolishMode): Promise<string | null> {
+    if (!text.trim()) {
+      return null;
+    }
+    const key = "polish";
+    if (this.state.busy[key]) {
+      return null;
+    }
+    this.setBusy(key, true);
+    try {
+      return await this.client.polishText(text, mode);
+    } catch (error) {
+      this.toast("error", "Could not polish the draft", errorMessage(error));
+      return null;
+    } finally {
+      this.setBusy(key, false);
+    }
   }
 
   setPicker(picker: ComposerPicker | null): void {

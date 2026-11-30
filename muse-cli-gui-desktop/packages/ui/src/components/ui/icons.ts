@@ -97,6 +97,7 @@ export { ShieldWarningIcon } from "@phosphor-icons/react/dist/csr/ShieldWarning"
 export { SidebarSimpleIcon } from "@phosphor-icons/react/dist/csr/SidebarSimple";
 export { SignInIcon } from "@phosphor-icons/react/dist/csr/SignIn";
 export { SkipForwardIcon } from "@phosphor-icons/react/dist/csr/SkipForward";
+export { SparkleIcon } from "@phosphor-icons/react/dist/csr/Sparkle";
 export { SpeakerHighIcon } from "@phosphor-icons/react/dist/csr/SpeakerHigh";
 export { SpeakerSlashIcon } from "@phosphor-icons/react/dist/csr/SpeakerSlash";
 export { SquareHalfBottomIcon } from "@phosphor-icons/react/dist/csr/SquareHalfBottom";

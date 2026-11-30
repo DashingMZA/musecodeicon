@@ -486,6 +486,18 @@ class FakeClient implements MuseCodeIconClient {
     }
     this.deleted.push(sessionId);
   }
+  polished: { text: string; mode: string }[] = [];
+  polishResult: string | null = null;
+  polishError: Error | null = null;
+  async polishText(text: string, mode: string) {
+    if (this.polishError) {
+      const error = this.polishError;
+      this.polishError = null;
+      throw error;
+    }
+    this.polished.push({ text, mode });
+    return this.polishResult ?? text;
+  }
   diagnoses: { cwd: string; paths: string[] }[] = [];
   diagnoseResult: import("../src/types.js").DiagnosticReport = { checked: 0, skipped: [], issues: [] };
   diagnoseError: Error | null = null;
@@ -2997,6 +3009,23 @@ describe("MuseCodeIconController", () => {
     assert.deepEqual(controller.store.get().prefs.templates, [{ name: "review", text: "Review this diff carefully" }]);
     controller.deleteTemplate("review");
     assert.deepEqual(controller.store.get().prefs.templates, []);
+    stop();
+  });
+
+  it("polishes a draft, refuses empties and second runs, and toasts failures", async () => {
+    const client = new FakeClient();
+    const { controller, stop } = await started(client);
+    client.polishResult = "Fix the footer.";
+    assert.equal(await controller.polishDraftText("  fix   the footer ", "tighten"), "Fix the footer.");
+    assert.deepEqual(client.polished, [{ text: "  fix   the footer ", mode: "tighten" }]);
+    assert.equal(await controller.polishDraftText("   ", "tone"), null, "nothing to rewrite");
+    assert.deepEqual(client.polished.length, 1);
+    const first = controller.polishDraftText("one", "tone");
+    assert.equal(await controller.polishDraftText("two", "tone"), null, "a second run while busy");
+    assert.equal(await first, "Fix the footer.");
+    client.polishError = new Error("model away");
+    assert.equal(await controller.polishDraftText("try again", "expand"), null);
+    assert.equal(controller.store.get().toasts.at(-1)?.title, "Could not polish the draft");
     stop();
   });
 

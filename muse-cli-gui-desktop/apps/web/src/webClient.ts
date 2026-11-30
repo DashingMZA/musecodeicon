@@ -29,6 +29,7 @@ import {
   type OutputRange,
   type PlanUsage,
   type PlanUsageByAccount,
+  type PolishMode,
   type ProjectView,
   type ReasoningEffort,
   type SandboxSettings,
@@ -436,6 +437,10 @@ export class WebMuseCodeIconClient implements MuseCodeIconClient {
   async goal(sessionId: string, action: GoalAction, objective?: string): Promise<{ turnId: string | null }> {
     const result = await call<{ turnId?: string | null }>("POST", `/api/sessions/${enc(sessionId)}/goal`, { action, objective });
     return { turnId: result.turnId ?? null };
+  }
+
+  async polishText(text: string, mode: PolishMode): Promise<string> {
+    return (await call<{ text: string }>("POST", "/api/polish", { text, mode })).text;
   }
 
   async subagent(sessionId: string, action: SubagentAction, subagentId: string, options?: { reason?: string; body?: string }): Promise<void> {
