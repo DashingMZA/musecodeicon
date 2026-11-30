@@ -1,4 +1,4 @@
-import { ArrowCounterClockwiseIcon, ArrowDownIcon, CaretRightIcon, EyeIcon, NotePencilIcon, PencilSimpleIcon, SpeakerHighIcon, SpeakerSlashIcon, SquareIcon, TerminalWindowIcon, WarningCircleIcon, XIcon } from "../ui/icons.js";
+import { ArrowCounterClockwiseIcon, ArrowDownIcon, CaretRightIcon, EyeIcon, NotePencilIcon, PencilSimpleIcon, QuotesIcon, SpeakerHighIcon, SpeakerSlashIcon, SquareIcon, TerminalWindowIcon, WarningCircleIcon, XIcon } from "../ui/icons.js";
 import { useImeGuard } from "../../app/ime.js";
 import { speakText, speechState, stopSpeech, subscribeSpeech } from "../../app/speech.js";
 import { wakeLabels } from "../../model/monitor.js";
@@ -16,6 +16,7 @@ import {
   formatTokens,
   parseArgs,
   plural,
+  quoteSelection,
   toolKind,
 } from "../../model/format.js";
 import { streamingSpeed, turnCosts, turnSpeeds, type TurnCost, type TurnSpeed } from "../../model/usage.js";
@@ -133,6 +134,50 @@ export function Transcript(props: { sessionId: string; thread: ThreadState }) {
   }, [thread.attachments]);
   const { scrollRef, contentRef, isAtBottom, scrollToBottom } = useStickToBottom({ initial: "instant", resize: "smooth" });
   const compact = useApp((s) => s.prefs.density === "compact");
+  // Quote-to-ask: selecting transcript text offers one click to question it in the composer.
+  const [quote, setQuote] = useState<{ text: string; x: number; y: number } | null>(null);
+  useEffect(() => {
+    const update = () => {
+      const selection = window.getSelection();
+      const root = contentRef.current;
+      if (!selection || selection.isCollapsed || !root) {
+        setQuote(null);
+        return;
+      }
+      const anchor = selection.anchorNode;
+      if (!(anchor instanceof Node) || !root.contains(anchor instanceof Element ? anchor : anchor.parentElement)) {
+        setQuote(null);
+        return;
+      }
+      const text = selection.toString();
+      if (text.trim().length < 3) {
+        setQuote(null);
+        return;
+      }
+      const rect = selection.getRangeAt(0).getBoundingClientRect();
+      const host = root.getBoundingClientRect();
+      setQuote({
+        text,
+        x: Math.min(Math.max(rect.left + rect.width / 2, host.left + 80), host.right - 80),
+        y: Math.max(rect.top, host.top + 8),
+      });
+    };
+    const clear = () => setQuote(null);
+    const onKey = (event: globalThis.KeyboardEvent) => {
+      if (event.key === "Escape") {
+        clear();
+      }
+    };
+    const scroller = scrollRef.current;
+    document.addEventListener("selectionchange", update);
+    scroller?.addEventListener("scroll", clear);
+    document.addEventListener("keydown", onKey);
+    return () => {
+      document.removeEventListener("selectionchange", update);
+      scroller?.removeEventListener("scroll", clear);
+      document.removeEventListener("keydown", onKey);
+    };
+  }, [contentRef, scrollRef]);
 
   // The dock below grows when a request or panel appears, which shrinks this viewport. Follow it down so the
   // last thing Muse said is never left cut off behind the card asking about it.
@@ -217,6 +262,26 @@ export function Transcript(props: { sessionId: string; thread: ThreadState }) {
           </div>
         ) : null}
         {turns.length >= 2 ? <TurnRail turns={turns} sessionId={props.sessionId} /> : null}
+        {quote && !thread.readOnly ? (
+          <button
+            type="button"
+            aria-label="Ask about the selected text"
+            title="Ask about the selected text"
+            onMouseDown={(event) => event.preventDefault()}
+            onClick={() => {
+              const quoted = quoteSelection(quote.text);
+              if (quoted) {
+                controller.prefillComposer(props.sessionId, quoted);
+              }
+              window.getSelection()?.removeAllRanges();
+              setQuote(null);
+            }}
+            style={{ left: quote.x, top: quote.y }}
+            className="enter-up fixed z-[var(--z-dropdown)] inline-flex h-8 -translate-x-1/2 -translate-y-[calc(100%+8px)] items-center gap-1.5 rounded-full bg-raised px-3 text-xs font-medium text-fg shadow-pop hover:text-accent-text"
+          >
+            <QuotesIcon size={13} /> Ask about this
+          </button>
+        ) : null}
       </div>
     </FileLinksContext.Provider>
   );

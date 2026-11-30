@@ -8,6 +8,7 @@ import {
   describeCuaData,
   describeCuaStep,
   quoteAppText,
+  quoteSelection,
   describeTool,
   diffFromEcho,
   diffLines,
@@ -466,5 +467,18 @@ describe("Computer Use data the call would send", () => {
 
   it("strips control characters from the mask", () => {
     assert.equal(describeCuaData({ kind: "secret", mask: { prefix: "pw\u202E=", last4: "abcd" } }), "Sends a secret pw =…abcd");
+  });
+
+  it("quotes a selection line by line with room to ask below", () => {
+    assert.equal(quoteSelection("just this"), "> just this\n\n");
+    assert.equal(quoteSelection("first\nsecond"), "> first\n> second\n\n");
+    assert.equal(quoteSelection("   "), null);
+    assert.equal(quoteSelection(""), null);
+  });
+
+  it("caps runaway selections", () => {
+    const quoted = quoteSelection("x".repeat(3000), 100)!;
+    assert.ok(quoted.endsWith("…\n\n"));
+    assert.ok(quoted.length < 200);
   });
 });

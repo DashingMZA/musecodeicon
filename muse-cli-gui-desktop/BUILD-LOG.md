@@ -440,6 +440,11 @@ Ported from the bridge GUI (`gui/`, `muse-bridge.js`) into the desktop app, adap
 - **Preload** (`controller.preloadRecentThreads`, scheduled 1.5s after boot): loads the 4 newest unopened threads in the background (pinned first, two at a time), so clicking one is instant instead of waiting on resume+page round trips. Archived and settled threads stay cold; an explicit open wins ties through the existing load coalescing; disposed controllers cancel. One shot per boot.
 - Tests: 2 new controller cases (newest warmed, archived/settled skipped; cap of four with pinned first).
 
+### Unreleased — composer speedup 6: quote-to-ask
+
+- **UI** (`Transcript.tsx`, `quoteSelection` in `model/format.ts`): selecting transcript text floats an "Ask about this" pill above the selection; one click drops a capped markdown quote in the composer. Tracks selectionchange, hides on scroll/Escape/collapse, skips read-only threads and sub-3-char selects; mousedown is swallowed so clicking never eats the selection first.
+- Tests: `quoteSelection` quoting and capping in `format.test.ts`.
+
 ### Unreleased — composer speedup 5: searchable prompt history
 
 - **UI** (`HistoryPalette.tsx`, history button in `Composer.tsx`): cmdk palette over the open thread's sent prompts (newest first, deduped via `uniquePrompts` in `model/fold.ts`); picking one fills the composer with caret at the end. Per-thread: no prompt text is persisted anywhere, so cross-thread search would need a store first.

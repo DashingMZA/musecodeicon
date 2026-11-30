@@ -88,6 +88,7 @@ export { PushPinIcon } from "@phosphor-icons/react/dist/csr/PushPin";
 export { PushPinSlashIcon } from "@phosphor-icons/react/dist/csr/PushPinSlash";
 export { PuzzlePieceIcon } from "@phosphor-icons/react/dist/csr/PuzzlePiece";
 export { QuestionIcon } from "@phosphor-icons/react/dist/csr/Question";
+export { QuotesIcon } from "@phosphor-icons/react/dist/csr/Quotes";
 export { RobotIcon } from "@phosphor-icons/react/dist/csr/Robot";
 export { ScrollIcon } from "@phosphor-icons/react/dist/csr/Scroll";
 export { ShieldChevronIcon } from "@phosphor-icons/react/dist/csr/ShieldChevron";

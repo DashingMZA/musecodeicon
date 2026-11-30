@@ -807,6 +807,22 @@ export function quoteAppText(text: string, max = 80): string {
   return `"${flat.length > max ? `${flat.slice(0, max - 1)}…` : flat}"`;
 }
 
+/**
+ * A transcript selection as a markdown quote for the composer, capped so a
+ * select-all cannot flood the draft. Empty or whitespace-only selects quote nothing.
+ */
+export function quoteSelection(text: string, max = 2000): string | null {
+  const clean = text.replace(/\r\n?/g, "\n").replace(/\n{3,}/g, "\n\n").trim();
+  if (!clean) {
+    return null;
+  }
+  const capped = clean.length > max ? `${clean.slice(0, max).trimEnd()}…` : clean;
+  return `${capped
+    .split("\n")
+    .map((line) => `> ${line}`)
+    .join("\n")}\n\n`;
+}
+
 /** One Computer Use step as a line: `Click button "Save"`, `Press Ctrl+S`, `Click at 120, 480`. */
 export function describeCuaStep(step: CuaStep): string {
   const action = step.action.charAt(0).toUpperCase() + step.action.slice(1);
