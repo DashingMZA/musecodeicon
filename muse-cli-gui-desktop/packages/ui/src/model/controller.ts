@@ -1551,6 +1551,39 @@ export class MuseCodeIconController {
   }
 
   /**
+   * Fires prompts as an ordered batch: the first starts when idle, everything else
+   * queues behind it in order. Stops at the first failure and says how far it got.
+   */
+  async sendBatch(sessionId: string, texts: string[]): Promise<boolean> {
+    const clean = texts.map((text) => text.trim()).filter((text) => text.length > 0);
+    const thread = this.state.threads[sessionId];
+    if (clean.length === 0 || !thread) {
+      return false;
+    }
+    if (thread.readOnly) {
+      this.toast("info", "This thread is read-only here", thread.readOnlyReason ?? "Another Muse session has it open.");
+      return false;
+    }
+    const running = thread.fold.activeTurnId != null;
+    let sent = 0;
+    for (const [index, text] of clean.entries()) {
+      const queued = running || index > 0;
+      if (!(await this.send(text, { sessionId, ...(queued ? { queue: true } : {}) }))) {
+        break;
+      }
+      sent += 1;
+    }
+    if (sent === clean.length) {
+      this.toast("success", sent === 1 ? "Queued 1 prompt" : `Queued ${sent} prompts`, "They run in order.");
+      return true;
+    }
+    if (sent > 0) {
+      this.toast("info", `Queued ${sent} of ${clean.length} prompts`, "The rest stayed unsent; try them again.");
+    }
+    return false;
+  }
+
+  /**
    * Moves a queued message to a new spot in the queue. Muse offers no reorder — only unqueue
    * and send-to-back — so the whole queue lifts and goes again in the new order; lifting only
    * the moved span would leave the local rows and the server turns telling different orders.

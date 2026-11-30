@@ -440,6 +440,11 @@ Ported from the bridge GUI (`gui/`, `muse-bridge.js`) into the desktop app, adap
 - **Preload** (`controller.preloadRecentThreads`, scheduled 1.5s after boot): loads the 4 newest unopened threads in the background (pinned first, two at a time), so clicking one is instant instead of waiting on resume+page round trips. Archived and settled threads stay cold; an explicit open wins ties through the existing load coalescing; disposed controllers cancel. One shot per boot.
 - Tests: 2 new controller cases (newest warmed, archived/settled skipped; cap of four with pinned first).
 
+### Unreleased — composer speedup 8: batch composer
+
+- **UI + controller** (`splitBatch` in `model/batch.ts`, `controller.sendBatch`, batch button in `Composer.tsx`): drafts split on `---`-only lines (fenced blocks keep theirs, empties drop, CRLF-safe); one click fires each part in order — first starts when idle, the rest queue — with a count toast and a partial-progress toast on failure. Thread composer only; attached files stay in the tray.
+- Tests: `batch.test.ts` (splits, fences, CRLF), 1 controller case (order, flags, idle start, guards).
+
 ### Unreleased — composer speedup 7: smart paste
 
 - **Paste** (`model/paste.ts`, textarea `onPaste` in `Composer.tsx`): code-looking pastes auto-fence with detected language (conservative signals, never double-fences, single lines untouched); a URL over selected text becomes `[text](url)`; a lone URL pastes now and unfurls to `[title](url)` when the title arrives, dropped silently when the draft moved on. Images keep attaching as files.

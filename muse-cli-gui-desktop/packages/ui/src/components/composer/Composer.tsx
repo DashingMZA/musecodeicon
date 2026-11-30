@@ -1,4 +1,4 @@
-import { ArrowUpIcon, ArrowsInIcon, BookmarkSimpleIcon, BrainIcon, CaretDownIcon, ClockCounterClockwiseIcon, CpuIcon, FolderIcon, GitBranchIcon, LightningIcon, LockIcon, MicrophoneIcon, MicrophoneSlashIcon, NotePencilIcon, QuestionIcon, ShieldChevronIcon, ShieldIcon, ShieldWarningIcon, SparkleIcon, SquareIcon, TerminalWindowIcon, TrashIcon, UserIcon, WrenchIcon } from "../ui/icons.js";
+import { ArrowUpIcon, ArrowsInIcon, BookmarkSimpleIcon, BrainIcon, CaretDownIcon, ClockCounterClockwiseIcon, CpuIcon, FolderIcon, GitBranchIcon, LightningIcon, LockIcon, MicrophoneIcon, MicrophoneSlashIcon, NotePencilIcon, QuestionIcon, ShieldChevronIcon, ShieldIcon, ShieldWarningIcon, SparkleIcon, SquareIcon, StackIcon, TerminalWindowIcon, TrashIcon, UserIcon, WrenchIcon } from "../ui/icons.js";
 import {
   forwardRef,
   useCallback,
@@ -30,6 +30,7 @@ import { isSshPath } from "../../model/paths.js";
 import { matchSlash, parseSlash, resolveSlash, slashCommands, type SlashCommand } from "../../model/slash.js";
 import { countPlaceholders, expandSnippet, snippetContext, type SnippetStop } from "../../model/snippets.js";
 import { fencePaste, isBareUrl, looksLikeCode } from "../../model/paste.js";
+import { splitBatch } from "../../model/batch.js";
 import type { SkillsState } from "../../model/store.js";
 import { contextUsageOf, estimateTokens, lastTurnSpeed, streamingSpeed } from "../../model/usage.js";
 import { costOf, formatCost, listedPrice } from "../../model/pricing.js";
@@ -1001,6 +1002,32 @@ export function Composer(props: ComposerProps) {
               }}
             >
               <SquareIcon weight="fill" size={11} />
+            </IconButton>
+          </Tip>
+        ) : null}
+        {props.sessionId && !props.readOnly ? (
+          <Tip label="Queue each --- section as its own prompt, in order">
+            <IconButton
+              size="md"
+              label="Queue as batch"
+              disabled={starting || splitBatch(text).length < 2}
+              onClick={() => {
+                const parts = splitBatch(text);
+                if (parts.length < 2) {
+                  return;
+                }
+                stopSpeech();
+                stopDictation();
+                void controller.sendBatch(props.sessionId as string, parts).then((ok) => {
+                  if (ok) {
+                    setText("");
+                    setHistIndex(null);
+                    setSnippet(null);
+                  }
+                });
+              }}
+            >
+              <StackIcon size={15} />
             </IconButton>
           </Tip>
         ) : null}

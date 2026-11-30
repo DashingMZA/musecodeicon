@@ -1469,6 +1469,33 @@ describe("MuseCodeIconController", () => {
     startedIdle.stop();
   });
 
+  it("fires batches in order, queuing behind whatever runs", async () => {
+    const client = new FakeClient();
+    client.transcript = async () => load({ msp: { status: "running", activeTurnId: "t1", modelId: null, approvalMode: null, workspaceRoot: null, turnCount: 3 } });
+    client.sendResult = async () => ({ turnId: "t2", disposition: "queued" });
+    const { controller, stop } = await started(client);
+    assert.equal(await controller.sendBatch("s1", ["  first ", "", "second"]), true);
+    assert.deepEqual(
+      client.sent.map((s) => [s.displayText ?? s.text, s.ifBusy]),
+      [
+        ["first", "queue"],
+        ["second", "queue"],
+      ],
+    );
+    assert.equal(controller.store.get().toasts.at(-1)?.title, "Queued 2 prompts");
+    assert.equal(await controller.sendBatch("s1", ["   "]), false, "nothing to send");
+    assert.equal(await controller.sendBatch("nope", ["x"]), false, "unknown thread");
+    stop();
+
+    const idle = new FakeClient();
+    idle.sendResult = async () => ({ turnId: "t9", disposition: "started" });
+    const startedIdle = await started(idle);
+    assert.equal(await startedIdle.controller.sendBatch("s1", ["one", "two"]), true);
+    assert.equal(idle.sent[0]?.ifBusy, undefined, "the first starts when idle");
+    assert.equal(idle.sent[1]?.ifBusy, "queue");
+    startedIdle.stop();
+  });
+
   it("keeps a files-only queued message queued on send-now", async () => {
     const client = new FakeClient();
     const { controller, stop } = await started(client);
