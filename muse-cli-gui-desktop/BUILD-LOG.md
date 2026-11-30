@@ -440,6 +440,12 @@ Ported from the bridge GUI (`gui/`, `muse-bridge.js`) into the desktop app, adap
 - **Preload** (`controller.preloadRecentThreads`, scheduled 1.5s after boot): loads the 4 newest unopened threads in the background (pinned first, two at a time), so clicking one is instant instead of waiting on resume+page round trips. Archived and settled threads stay cold; an explicit open wins ties through the existing load coalescing; disposed controllers cancel. One shot per boot.
 - Tests: 2 new controller cases (newest warmed, archived/settled skipped; cap of four with pinned first).
 
+### Unreleased — composer speedup 9: persistent drafts
+
+- **Finding**: draft text already survived restarts (`useDraft` ↔ localStorage); only the attachment tray vanished.
+- **UI** (`useDraftFiles` in `Composer.tsx`, snapshots in `attachments.tsx`): tray files persist as inline-base64 JSON beside the text (1.5MB budget, over-budget trays drop the snapshot instead of a partial one) and come back with fresh preview URLs. Value and updater sets both persist.
+- Tests: `attachments.test.ts` (round-trip, budget refusal, invalid shapes).
+
 ### Unreleased — composer speedup 8: batch composer
 
 - **UI + controller** (`splitBatch` in `model/batch.ts`, `controller.sendBatch`, batch button in `Composer.tsx`): drafts split on `---`-only lines (fenced blocks keep theirs, empties drop, CRLF-safe); one click fires each part in order — first starts when idle, the rest queue — with a count toast and a partial-progress toast on failure. Thread composer only; attached files stay in the tray.

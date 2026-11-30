@@ -12,7 +12,7 @@ import {
   type KeyboardEvent,
   type ReactNode,
 } from "react";
-import { AttachButton, AttachmentTray, readFiles, restoreFiles, toOutgoing, toPreview, type PendingFile } from "./attachments.js";
+import { AttachButton, AttachmentTray, persistDraftFiles, readDraftFiles, readFiles, restoreFiles, toOutgoing, toPreview, type PendingFile } from "./attachments.js";
 import { applyMention, buildMentionContext, extractBarePaths, extractMentions, findMentionToken, splitMentionQuery, splitMentionRef } from "../../model/mentions.js";
 import { CostMeter } from "./CostPanel.js";
 import { resolveSteer } from "./keys.js";
@@ -77,6 +77,27 @@ function useDraft(key: string): [string, (value: string) => void] {
     [key],
   );
   return [value, set];
+}
+
+/** The tray as it was left: files persist beside the draft text and come back on return. */
+function useDraftFiles(key: string): [PendingFile[], (update: PendingFile[] | ((prev: PendingFile[]) => PendingFile[])) => void] {
+  const [state, setState] = useState(() => ({ key, files: readDraftFiles(key) }));
+  const files = state.key === key ? state.files : readDraftFiles(key);
+  if (state.key !== key) {
+    setState({ key, files });
+  }
+  const set = useCallback(
+    (update: PendingFile[] | ((prev: PendingFile[]) => PendingFile[])) => {
+      setState((prev) => {
+        const base = prev.key === key ? prev.files : readDraftFiles(key);
+        const next = typeof update === "function" ? update(base) : update;
+        persistDraftFiles(key, next);
+        return { key, files: next };
+      });
+    },
+    [key],
+  );
+  return [files, set];
 }
 
 /** The composer's mic: speech becomes draft text while it listens. */
@@ -326,7 +347,7 @@ export function Composer(props: ComposerProps) {
   const shell = !props.readOnly && /^!\s*\S/.test(text);
 
   // Files ride along with the next message: Muse sees images itself, anything else lands in the workspace.
-  const [files, setFiles] = useState<PendingFile[]>([]);
+  const [files, setFiles] = useDraftFiles(draftKey);
   const addFiles = (incoming: Iterable<File>) => {
     if (props.readOnly) {
       return;

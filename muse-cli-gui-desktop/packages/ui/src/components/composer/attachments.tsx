@@ -132,6 +132,128 @@ export function toPreview(file: PendingFile): EchoAttachment {
   return { name: file.name, mediaType: file.mediaType, kind: file.kind, url: file.url };
 }
 
+/** A tray file as storable JSON: bytes inline, since blob URLs die with the page. */
+export interface DraftFileSnapshot {
+  name: string;
+  mediaType: string;
+  kind: "image" | "file";
+  base64: string;
+  width?: number;
+  height?: number;
+}
+
+const DRAFT_FILES_PREFIX = "musecodeicon.draftfiles.";
+/** Serialized snapshot budget; localStorage quotas hover near 5MB shared with everything else. */
+const DRAFT_FILES_BUDGET = 1_500_000;
+
+/** The tray as snapshots, or null when it would not fit — the old snapshot is dropped instead. */
+export function snapshotFiles(files: PendingFile[]): DraftFileSnapshot[] | null {
+  const snapshots = files.map((file) => ({
+    name: file.name,
+    mediaType: file.mediaType,
+    kind: file.kind,
+    base64: file.base64,
+    ...(file.width !== undefined && file.height !== undefined ? { width: file.width, height: file.height } : {}),
+  }));
+  try {
+    return JSON.stringify(snapshots).length > DRAFT_FILES_BUDGET ? null : snapshots;
+  } catch {
+    return null;
+  }
+}
+
+/** Validated snapshots from storage, or null when the stored JSON is anything else. */
+export function parseDraftFiles(json: string): DraftFileSnapshot[] | null {
+  let raw: unknown;
+  try {
+    raw = JSON.parse(json);
+  } catch {
+    return null;
+  }
+  if (!Array.isArray(raw)) {
+    return null;
+  }
+  const out: DraftFileSnapshot[] = [];
+  for (const item of raw) {
+    const file = item as Partial<DraftFileSnapshot>;
+    if (typeof file?.name !== "string" || typeof file?.mediaType !== "string" || typeof file?.base64 !== "string") {
+      return null;
+    }
+    if (file.kind !== "image" && file.kind !== "file") {
+      return null;
+    }
+    out.push({
+      name: file.name,
+      mediaType: file.mediaType,
+      kind: file.kind,
+      base64: file.base64,
+      ...(typeof file.width === "number" && typeof file.height === "number" ? { width: file.width, height: file.height } : {}),
+    });
+  }
+  return out;
+}
+
+/** Keeps the tray across restarts; best effort like the draft text itself. */
+export function persistDraftFiles(key: string, files: PendingFile[]): void {
+  try {
+    const snapshots = files.length === 0 ? [] : snapshotFiles(files);
+    if (snapshots === null) {
+      window.localStorage.removeItem(DRAFT_FILES_PREFIX + key);
+      return;
+    }
+    if (snapshots.length === 0) {
+      window.localStorage.removeItem(DRAFT_FILES_PREFIX + key);
+      return;
+    }
+    window.localStorage.setItem(DRAFT_FILES_PREFIX + key, JSON.stringify(snapshots));
+  } catch {
+    /* drafts are best effort */
+  }
+}
+
+function blobUrl(base64: string, mediaType: string): string | null {
+  try {
+    const bin = atob(base64);
+    const bytes = new Uint8Array(bin.length);
+    for (let i = 0; i < bin.length; i += 1) {
+      bytes[i] = bin.charCodeAt(i);
+    }
+    return URL.createObjectURL(new Blob([bytes], { type: mediaType }));
+  } catch {
+    return null;
+  }
+}
+
+/** The tray as it was left: snapshots back into files with fresh preview URLs. */
+export function readDraftFiles(key: string): PendingFile[] {
+  try {
+    const stored = window.localStorage.getItem(DRAFT_FILES_PREFIX + key);
+    if (!stored) {
+      return [];
+    }
+    const snapshots = parseDraftFiles(stored);
+    if (!snapshots) {
+      return [];
+    }
+    return snapshots.map((file) => {
+      const padding = file.base64.endsWith("==") ? 2 : file.base64.endsWith("=") ? 1 : 0;
+      fileSeq += 1;
+      return {
+        id: `file-${Date.now().toString(36)}-${fileSeq}`,
+        name: file.name,
+        mediaType: file.mediaType,
+        kind: file.kind,
+        url: file.kind === "image" ? blobUrl(file.base64, file.mediaType) : null,
+        base64: file.base64,
+        ...(file.width !== undefined && file.height !== undefined ? { width: file.width, height: file.height } : {}),
+        size: Math.max(0, Math.floor((file.base64.length * 3) / 4) - padding),
+      };
+    });
+  } catch {
+    return [];
+  }
+}
+
 export function formatSize(bytes: number): string {
   if (bytes < 1024) {
     return `${bytes} B`;
