@@ -1,4 +1,4 @@
-import { ArrowUpIcon, ArrowsInIcon, BookmarkSimpleIcon, BrainIcon, CaretDownIcon, CpuIcon, FolderIcon, GitBranchIcon, LightningIcon, LockIcon, NotePencilIcon, QuestionIcon, ShieldChevronIcon, ShieldIcon, ShieldWarningIcon, SquareIcon, TerminalWindowIcon, TrashIcon, UserIcon, WrenchIcon } from "../ui/icons.js";
+import { ArrowUpIcon, ArrowsInIcon, BookmarkSimpleIcon, BrainIcon, CaretDownIcon, CpuIcon, FolderIcon, GitBranchIcon, LightningIcon, LockIcon, MicrophoneIcon, MicrophoneSlashIcon, NotePencilIcon, QuestionIcon, ShieldChevronIcon, ShieldIcon, ShieldWarningIcon, SquareIcon, TerminalWindowIcon, TrashIcon, UserIcon, WrenchIcon } from "../ui/icons.js";
 import {
   forwardRef,
   useCallback,
@@ -20,6 +20,8 @@ import { Popover, Slider, Switch } from "radix-ui";
 import { shallowEqual, useApp, useController } from "../../app/context.js";
 import { useImeGuard } from "../../app/ime.js";
 import { stopSpeech } from "../../app/speech.js";
+import { dictationState, dictationSupported, startDictation, stopDictation, subscribeDictation } from "../../app/dictation.js";
+import { mergeTranscript } from "../../model/dictation.js";
 import { useSampled } from "../../app/sampled.js";
 import { basename, formatDuration, formatSpeed, formatTokens, modelDisplayName } from "../../model/format.js";
 import { promptHistory } from "../../model/fold.js";
@@ -70,6 +72,64 @@ function useDraft(key: string): [string, (value: string) => void] {
     [key],
   );
   return [value, set];
+}
+
+/** The composer's mic: speech becomes draft text while it listens. */
+function DictateButton(props: {
+  draftKey: string;
+  disabled: boolean;
+  textRef: { current: string };
+  onText: (value: string) => void;
+  onHeard: () => void;
+}) {
+  const controller = useController();
+  const [, setTick] = useState(0);
+  useEffect(() => subscribeDictation(() => setTick((t) => t + 1)), []);
+  useEffect(
+    () => () => {
+      if (dictationState().key === props.draftKey) {
+        stopDictation();
+      }
+    },
+    [props.draftKey],
+  );
+  const st = dictationState();
+  const active = st.listening && st.key === props.draftKey;
+  const supported = dictationSupported();
+  const toggle = () => {
+    if (active) {
+      stopDictation();
+      return;
+    }
+    stopSpeech();
+    const ok = startDictation({
+      key: props.draftKey,
+      onFinal: (text) => {
+        props.onText(mergeTranscript(props.textRef.current, text));
+        props.onHeard();
+      },
+      onInterim: () => {},
+      onEnd: () => {},
+      onError: (message) => controller.toast("info", "Dictation unavailable", message),
+    });
+    if (!ok) {
+      controller.toast("info", "Dictation unavailable", "This shell has no speech recognition.");
+    }
+  };
+  return (
+    <Tip label={active ? "Stop dictating" : supported ? "Dictate into the composer" : "Dictation is not available in this shell"}>
+      <IconButton size="md" label={active ? "Stop dictating" : "Dictate"} disabled={props.disabled || (!active && !supported)} onClick={toggle}>
+        {active ? (
+          <span className="relative flex" aria-hidden="true">
+            <MicrophoneSlashIcon size={15} className="text-danger-text" />
+            <span className="absolute -top-0.5 -right-0.5 size-1.5 animate-pulse rounded-full bg-danger" />
+          </span>
+        ) : (
+          <MicrophoneIcon size={15} />
+        )}
+      </IconButton>
+    </Tip>
+  );
 }
 
 /** The slash menu for a draft, with what picking a row writes in front of the command's name. */
@@ -186,6 +246,13 @@ export function Composer(props: ComposerProps) {
   const controller = useController();
   const draftKey = props.sessionId ?? `new:${props.cwd ?? ""}`;
   const [text, setText] = useDraft(draftKey);
+  // Dictation finals arrive from outside React's render: the ref always holds the newest draft.
+  const textRef = useRef(text);
+  textRef.current = text;
+  const [, setDictTick] = useState(0);
+  useEffect(() => subscribeDictation(() => setDictTick((t) => t + 1)), []);
+  const dict = dictationState();
+  const dictating = dict.listening && dict.key === draftKey;
   // Terminal-style prompt recall: the index into history, and the draft it replaced.
   const [histIndex, setHistIndex] = useState<number | null>(null);
   const stash = useRef("");
@@ -405,8 +472,10 @@ export function Composer(props: ComposerProps) {
     setText("");
     setHistIndex(null);
     setFiles([]);
-    // A new prompt takes the floor: anything being read aloud stops.
+    // A new prompt takes the floor: anything being read aloud stops, and dictation stops
+    // so utterances cannot land in the cleared draft.
     stopSpeech();
+    stopDictation();
     // @file mentions, @file#symbol pins and bare paths named in the prompt resolve
     // to fenced context on the wire; the echo keeps what was typed. Unreadable
     // paths stay literal so nothing is ever lost.
@@ -692,6 +761,11 @@ export function Composer(props: ComposerProps) {
         </div>
       ) : null}
       <AttachmentTray files={files} onRemove={removeFile} />
+      {dictating && dict.interim ? (
+        <p aria-live="polite" className="truncate px-4 pt-2 text-sm text-subtle italic">
+          …{dict.interim}
+        </p>
+      ) : null}
       <textarea
         id={id}
         ref={ref}
@@ -765,6 +839,24 @@ export function Composer(props: ComposerProps) {
               <SquareIcon weight="fill" size={11} />
             </IconButton>
           </Tip>
+        ) : null}
+        {!props.readOnly ? (
+          <DictateButton
+            draftKey={draftKey}
+            disabled={starting}
+            textRef={textRef}
+            onText={setText}
+            onHeard={() => {
+              requestAnimationFrame(() => {
+                const el = ref.current;
+                if (el) {
+                  el.focus();
+                  el.setSelectionRange(el.value.length, el.value.length);
+                  setCaret(el.value.length);
+                }
+              });
+            }}
+          />
         ) : null}
         <Tip label={sendLabel} shortcut={[showStop ? "Esc" : "Enter"]}>
           <button
