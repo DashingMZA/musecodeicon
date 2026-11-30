@@ -28,6 +28,7 @@ import { promptHistory } from "../../model/fold.js";
 import { TASK_MODES, type TaskMode } from "../../model/modes.js";
 import { isSshPath } from "../../model/paths.js";
 import { matchSlash, parseSlash, resolveSlash, slashCommands, type SlashCommand } from "../../model/slash.js";
+import { countPlaceholders, expandSnippet, snippetContext, type SnippetStop } from "../../model/snippets.js";
 import type { SkillsState } from "../../model/store.js";
 import { contextUsageOf, lastTurnSpeed, streamingSpeed } from "../../model/usage.js";
 import type { ApprovalMode, ReasoningEffort } from "../../types.js";
@@ -256,9 +257,12 @@ export function Composer(props: ComposerProps) {
   // Terminal-style prompt recall: the index into history, and the draft it replaced.
   const [histIndex, setHistIndex] = useState<number | null>(null);
   const stash = useRef("");
+  // Tab stops from a filled snippet: Tab/Shift-Tab walks them until the caret moves by hand.
+  const [snippet, setSnippet] = useState<{ stops: SnippetStop[]; index: number; len: number } | null>(null);
   useEffect(() => {
     setHistIndex(null);
     stash.current = "";
+    setSnippet(null);
   }, [draftKey]);
   // A prompt that failed to send from another composer (the new-thread screen) comes back here.
   const handoff = useApp((s) => (s.draftHandoff?.key === draftKey ? s.draftHandoff : null));
@@ -416,6 +420,7 @@ export function Composer(props: ComposerProps) {
     if (!mentionToken) {
       return;
     }
+    setSnippet(null);
     const applied = applyMention(text, caret, mentionToken.start, item.rel);
     if (item.dir) {
       // Keep the token open inside the directory: drop the trailing space the file case needs.
@@ -471,6 +476,7 @@ export function Composer(props: ComposerProps) {
     }
     setText("");
     setHistIndex(null);
+    setSnippet(null);
     setFiles([]);
     // A new prompt takes the floor: anything being read aloud stops, and dictation stops
     // so utterances cannot land in the cleared draft.
@@ -542,6 +548,7 @@ export function Composer(props: ComposerProps) {
 
   const fill = (prefix: string, command: SlashCommand) => {
     const next = `${prefix}${command.name} `;
+    setSnippet(null);
     setText(next);
     setCaret(next.length);
     requestAnimationFrame(() => {
@@ -624,6 +631,17 @@ export function Composer(props: ComposerProps) {
         }
         return;
       }
+    }
+    if (event.key === "Tab" && snippet) {
+      event.preventDefault();
+      const next = (snippet.index + (event.shiftKey ? -1 : 1) + snippet.stops.length) % snippet.stops.length;
+      setSnippet({ ...snippet, index: next });
+      const stop = snippet.stops[next]!;
+      requestAnimationFrame(() => {
+        ref.current?.setSelectionRange(stop.start, stop.end);
+        setCaret(stop.end);
+      });
+      return;
     }
     if (event.key === "Enter" && !event.shiftKey) {
       event.preventDefault();
@@ -783,15 +801,34 @@ export function Composer(props: ComposerProps) {
           menu ? slashOptionId(menuId, activeRow) : mentionToken && mentionItems?.length ? mentionOptionId(mentionMenuId, mentionRow) : undefined
         }
         onChange={(event) => {
-          setText(event.currentTarget.value);
+          const next = event.currentTarget.value;
+          setText(next);
           setCaret(event.currentTarget.selectionStart);
+          // Typing inside the current stop shifts the later ones by the length drift.
+          setSnippet((prev) => {
+            if (!prev || next.length === prev.len) {
+              return prev;
+            }
+            const delta = next.length - prev.len;
+            return {
+              ...prev,
+              len: next.length,
+              stops: prev.stops.map((s, i) =>
+                i <= prev.index ? s : { start: Math.max(0, s.start + delta), end: Math.max(0, s.end + delta) },
+              ),
+            };
+          });
           // Editing a recalled prompt forks it: the next Up starts over from the newest.
           setHistIndex(null);
           if (!event.currentTarget.value.startsWith("/")) {
             setDismissed(null);
           }
         }}
-        onSelect={(event) => setCaret(event.currentTarget.selectionStart)}
+        // A caret move by hand leaves snippet mode; programmatic selections do not fire this.
+        onSelect={(event) => {
+          setCaret(event.currentTarget.selectionStart);
+          setSnippet(null);
+        }}
         onKeyDown={onKeyDown}
         onKeyUp={ime.onKeyUp}
         onCompositionStart={ime.onCompositionStart}
@@ -811,10 +848,21 @@ export function Composer(props: ComposerProps) {
           <TemplatesPicker
             side={props.variant === "home" ? "bottom" : "top"}
             draft={text}
+            cwd={props.cwd}
             disabled={props.readOnly}
-            onFill={(filled) => {
+            onFill={(filled, stops) => {
               setText(filled);
               ref.current?.focus();
+              if (stops.length > 0) {
+                setSnippet({ stops, index: 0, len: filled.length });
+                const first = stops[0]!;
+                requestAnimationFrame(() => {
+                  ref.current?.setSelectionRange(first.start, first.end);
+                  setCaret(first.end);
+                });
+              } else {
+                setSnippet(null);
+              }
             }}
           />
           <TaskModePicker sessionId={props.sessionId} side={props.variant === "home" ? "bottom" : "top"} />
@@ -954,7 +1002,7 @@ function TaskModePicker(props: { sessionId: string | null; side: PickerSide }) {
 }
 
 /** Saved prompt starters: fill the composer from one, or keep the current draft as one. */
-function TemplatesPicker(props: { side: PickerSide; draft: string; onFill: (text: string) => void; disabled: boolean }) {
+function TemplatesPicker(props: { side: PickerSide; draft: string; cwd: string | null; onFill: (text: string, stops: SnippetStop[]) => void; disabled: boolean }) {
   const controller = useController();
   const open = useApp((s) => s.picker === "templates");
   const templates = useApp((s) => s.prefs.templates);
@@ -974,18 +1022,21 @@ function TemplatesPicker(props: { side: PickerSide; draft: string; onFill: (text
         {templates.length === 0 ? (
           <p className="px-2.5 py-2 text-xs text-subtle">None yet. Type a prompt above, name it below, and keep it.</p>
         ) : (
-          templates.map((template) => (
-            <div key={template.name} className="group/tpl flex items-center gap-1">
-              <MenuItem
-                icon={<NotePencilIcon size={14} />}
-                hint={`${template.text.length} chars`}
-                onSelect={() => {
-                  props.onFill(template.text);
-                  controller.closePicker("templates");
-                }}
-              >
-                {template.name}
-              </MenuItem>
+          templates.map((template) => {
+            const fields = countPlaceholders(template.text);
+            return (
+              <div key={template.name} className="group/tpl flex items-center gap-1">
+                <MenuItem
+                  icon={<NotePencilIcon size={14} />}
+                  hint={fields > 0 ? `${fields} field${fields === 1 ? "" : "s"}` : `${template.text.length} chars`}
+                  onSelect={() => {
+                    const expanded = expandSnippet(template.text, snippetContext(new Date(), props.cwd ?? ""));
+                    props.onFill(expanded.text, expanded.stops);
+                    controller.closePicker("templates");
+                  }}
+                >
+                  {template.name}
+                </MenuItem>
               <button
                 type="button"
                 aria-label={`Delete ${template.name}`}
@@ -995,10 +1046,12 @@ function TemplatesPicker(props: { side: PickerSide; draft: string; onFill: (text
               >
                 <TrashIcon size={13} />
               </button>
-            </div>
-          ))
+              </div>
+            );
+          })
         )}
         <MenuSeparator />
+        <p className="px-2.5 pt-1 text-xs text-subtle">{"${1:label} fields tab through; ${date}, ${time} and ${cwd} fill in."}</p>
         <div className="flex items-center gap-1.5 px-2 py-1.5">
           <input
             type="text"

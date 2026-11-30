@@ -429,6 +429,12 @@ Ported from the bridge GUI (`gui/`, `muse-bridge.js`) into the desktop app, adap
 - **Fix** (`PromptBubble` in `Transcript.tsx`, `controller.rollbackTo`): the rollback button used to disable while its turn looked live — and a quiet stream can leave a finished turn looking live forever (the watchdog flags it but never clears it), so rollback silently did nothing on exactly the threads needing it most. The button now always attempts; Muse refuses genuinely-running turns with the existing "still running" toast. The in-flight busy guard toasts instead of silently dropping, and the button shows a wait state while rolling back.
 - Tests: one new controller case (a second concurrent rollback toasts instead of vanishing).
 
+### Unreleased — composer speedups 1–2: dictation, snippets
+
+- **Dictation** (`app/dictation.ts`, `model/dictation.ts`, mic in `Composer.tsx`): Web Speech recognition appends finished utterances to the draft with live interim text, pulsing listen state, silence auto-resume with a spin guard, per-code error toasts, and a session guard so stale recognizers land on nothing. Stops on send and unmount; disabled with reason where unsupported.
+- **Snippets** (`model/snippets.ts`, `TemplatesPicker`): templates accept `${1:label}` tab stops, `$1` mirrors (bare `$1` without a definition stays literal, so shell keeps its dollars), `$0` final caret, and `${date}`/`${time}`/`${datetime}`/`${cwd}` built-ins. Filling selects the first stop; Tab/Shift-Tab walks them with drift tracking as you type, until the caret moves by hand. Picker rows show field counts.
+- Tests: `dictation.test.ts` (merge, error copy), `snippets.test.ts` (expansion, mirrors, literals, stops, context).
+
 ## Unofficial notice
 
 MuseCodeIcon is an unofficial community project. Not made, endorsed, or
