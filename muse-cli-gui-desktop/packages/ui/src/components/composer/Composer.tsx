@@ -29,6 +29,7 @@ import { TASK_MODES, type TaskMode } from "../../model/modes.js";
 import { isSshPath } from "../../model/paths.js";
 import { matchSlash, parseSlash, resolveSlash, slashCommands, type SlashCommand } from "../../model/slash.js";
 import { countPlaceholders, expandSnippet, snippetContext, type SnippetStop } from "../../model/snippets.js";
+import { fencePaste, isBareUrl, looksLikeCode } from "../../model/paste.js";
 import type { SkillsState } from "../../model/store.js";
 import { contextUsageOf, estimateTokens, lastTurnSpeed, streamingSpeed } from "../../model/usage.js";
 import { costOf, formatCost, listedPrice } from "../../model/pricing.js";
@@ -747,13 +748,6 @@ export function Composer(props: ComposerProps) {
           ref.current?.focus();
         }
       }}
-      onPaste={(event) => {
-        // Only take over the paste when the clipboard actually holds files; pasted text stays text.
-        if (event.clipboardData?.files?.length) {
-          event.preventDefault();
-          addFiles(Array.from(event.clipboardData.files));
-        }
-      }}
       onDragOver={(event) => {
         if (event.dataTransfer?.types?.includes("Files")) {
           event.preventDefault();
@@ -857,6 +851,74 @@ export function Composer(props: ComposerProps) {
         onCompositionEnd={ime.onCompositionEnd}
         onBlur={() => setDismissed(word)}
         onFocus={() => setDismissed(null)}
+        onPaste={(event) => {
+          const dt = event.clipboardData;
+          if (!dt) {
+            return;
+          }
+          if (dt.files?.length) {
+            event.preventDefault();
+            addFiles(Array.from(dt.files));
+            return;
+          }
+          const pasted = dt.getData("text/plain");
+          if (!pasted) {
+            return;
+          }
+          const el = event.currentTarget;
+          const value = el.value;
+          const s = el.selectionStart ?? value.length;
+          const e = el.selectionEnd ?? value.length;
+          const selected = value.slice(s, e);
+          const insert = (snippet: string, caret: number) => {
+            event.preventDefault();
+            const next = value.slice(0, s) + snippet + value.slice(e);
+            setText(next);
+            setCaret(caret);
+            setHistIndex(null);
+            setSnippet(null);
+            if (!next.startsWith("/")) {
+              setDismissed(null);
+            }
+            requestAnimationFrame(() => {
+              ref.current?.setSelectionRange(caret, caret);
+            });
+          };
+          const url = pasted.trim();
+          // A URL over selected text becomes a link.
+          if (selected && !selected.includes("\n") && isBareUrl(pasted)) {
+            const link = `[${selected}](${url})`;
+            insert(link, s + link.length);
+            return;
+          }
+          // A lone URL pastes now and unfurls its title when it arrives.
+          if (!selected && isBareUrl(pasted)) {
+            insert(url, s + url.length);
+            void (async () => {
+              const title = await controller.linkTitle(url);
+              if (!title) {
+                return;
+              }
+              const current = textRef.current;
+              if (current.slice(s, s + url.length) !== url) {
+                return;
+              }
+              const linked = `[${title}](${url})`;
+              setText(current.slice(0, s) + linked + current.slice(s + url.length));
+              setHistIndex(null);
+              requestAnimationFrame(() => {
+                ref.current?.setSelectionRange(s + linked.length, s + linked.length);
+                setCaret(s + linked.length);
+              });
+            })();
+            return;
+          }
+          if (looksLikeCode(pasted)) {
+            const fenced = fencePaste(pasted);
+            insert(fenced, s + fenced.length);
+          }
+          // Anything else pastes as it always has.
+        }}
         className={cn(
           "block max-h-[40vh] min-h-[52px] w-full min-w-0 max-w-full resize-none overflow-x-hidden bg-transparent px-4 pb-1.5 text-md leading-relaxed text-fg outline-none [field-sizing:content] [overflow-wrap:anywhere] whitespace-pre-wrap placeholder:text-subtle focus-visible:outline-none disabled:cursor-not-allowed",
           shell ? "pt-1.5 font-mono text-sm" : "pt-3.5",

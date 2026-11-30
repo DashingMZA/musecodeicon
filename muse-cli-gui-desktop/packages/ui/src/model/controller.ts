@@ -3239,6 +3239,18 @@ export class MuseCodeIconController {
    * Rewrites a draft with one cheap model call. Null when there is nothing to rewrite
    * or the call fails (with a toast); the caller applies the rewrite or keeps typing.
    */
+  /**
+   * A pasted link's page title. Null when there is none — a bare URL stays a bare
+   * URL, so failures stay silent by design.
+   */
+  async linkTitle(url: string): Promise<string | null> {
+    try {
+      return await this.client.linkTitle(url);
+    } catch {
+      return null;
+    }
+  }
+
   async polishDraftText(text: string, mode: PolishMode): Promise<string | null> {
     if (!text.trim()) {
       return null;

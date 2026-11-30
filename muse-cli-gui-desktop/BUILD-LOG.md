@@ -440,6 +440,12 @@ Ported from the bridge GUI (`gui/`, `muse-bridge.js`) into the desktop app, adap
 - **Preload** (`controller.preloadRecentThreads`, scheduled 1.5s after boot): loads the 4 newest unopened threads in the background (pinned first, two at a time), so clicking one is instant instead of waiting on resume+page round trips. Archived and settled threads stay cold; an explicit open wins ties through the existing load coalescing; disposed controllers cancel. One shot per boot.
 - Tests: 2 new controller cases (newest warmed, archived/settled skipped; cap of four with pinned first).
 
+### Unreleased — composer speedup 7: smart paste
+
+- **Paste** (`model/paste.ts`, textarea `onPaste` in `Composer.tsx`): code-looking pastes auto-fence with detected language (conservative signals, never double-fences, single lines untouched); a URL over selected text becomes `[text](url)`; a lone URL pastes now and unfurls to `[title](url)` when the title arrives, dropped silently when the draft moved on. Images keep attaching as files.
+- **Titles** (`linkTitle.ts`, `POST /api/link-title`, `controller.linkTitle`): public-host-only fetch (loopback/private/link-local/multicast/reserved refused on every resolved address incl. mapped v4, redirect chain re-checked), http(s) without credentials, HTML-only, 256KB/6s caps, first `<title>` entity-decoded. Failures stay silent by design — the bare URL stands.
+- Tests: `paste.test.ts` (urls, code spotting, languages, fences), `linkTitle.test.ts` (urls, ranges, titles, fetch matrix), 2 route cases, 1 controller case.
+
 ### Unreleased — composer speedup 6: quote-to-ask
 
 - **UI** (`Transcript.tsx`, `quoteSelection` in `model/format.ts`): selecting transcript text floats an "Ask about this" pill above the selection; one click drops a capped markdown quote in the composer. Tracks selectionchange, hides on scroll/Escape/collapse, skips read-only threads and sub-3-char selects; mousedown is swallowed so clicking never eats the selection first.

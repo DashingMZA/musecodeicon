@@ -68,6 +68,7 @@ import {
 } from "./ssh.js";
 import { buildThreadTitlePrompt, deriveTitle, parseExecTitle, sanitizeThreadTitle } from "./threadTitles.js";
 import { POLISH_MAX_CHARS, buildPolishPrompt, isPolishMode, sanitizePolish } from "./polish.js";
+import { fetchLinkTitle, isFetchableUrl } from "./linkTitle.js";
 import { extractSymbols, symbolSnippet } from "./symbols.js";
 import { importOmpUsage, resolveOmpSessionsDirs } from "./ompUsage.js";
 import {
@@ -1463,6 +1464,19 @@ export class MuseCodeIconServer {
         throw new HttpError(400, "That draft is too long to polish.");
       }
       this.json(res, 200, { text: await this.polishText(text, mode) });
+      return true;
+    }
+    if (method === "POST" && path === "/api/link-title") {
+      const body = await this.readBody(req);
+      const url = str(body["url"]) ?? "";
+      if (!isFetchableUrl(url)) {
+        throw new HttpError(400, "Not a fetchable link.");
+      }
+      const title = await fetchLinkTitle(url);
+      if (!title) {
+        throw new HttpError(502, "No title found there.");
+      }
+      this.json(res, 200, { title });
       return true;
     }
     if (method === "POST" && path === "/api/diagnostics") {

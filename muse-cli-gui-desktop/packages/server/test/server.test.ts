@@ -3079,6 +3079,21 @@ describe("polish route", () => {
   });
 });
 
+describe("link-title route", () => {
+  it("refuses unfetchable urls without touching the network", async () => {
+    const { base } = await start(new FakeConnection());
+    assert.equal((await send(base, "/api/link-title", { url: "not a url" })).status, 400);
+    assert.equal((await send(base, "/api/link-title", {})).status, 400);
+    assert.equal((await send(base, "/api/link-title", { url: "ftp://example.com/x" })).status, 400);
+  });
+
+  it("refuses private hosts instead of fetching them", async () => {
+    const { base } = await start(new FakeConnection());
+    assert.equal((await send(base, "/api/link-title", { url: "http://127.0.0.1:9/none" })).status, 502);
+    assert.equal((await send(base, "/api/link-title", { url: "http://10.0.0.1/" })).status, 502);
+  });
+});
+
 describe("diagnostics", () => {
   async function diagProject() {
     const { mkdtemp, writeFile } = await import("node:fs/promises");
