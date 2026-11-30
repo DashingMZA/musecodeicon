@@ -747,7 +747,7 @@ function TurnFooter(props: { turn: TurnView; speed: TurnSpeed | null; cost: Turn
           </Tip>
         </>
       ) : null}
-      <span className="ml-0.5 flex items-center opacity-0 transition-opacity duration-150 group-hover/final:opacity-100 focus-within:opacity-100">
+      <span className="ml-0.5 flex items-center">
         {props.turn.final ? <SpeakButton text={props.turn.final.text ?? ""} speechKey={props.turn.final.itemId} /> : null}
         <CopyButton text={props.turn.final?.text ?? ""} label="Copy reply" />
       </span>

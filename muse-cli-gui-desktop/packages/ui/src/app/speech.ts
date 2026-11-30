@@ -1,4 +1,4 @@
-import { pickVoice, speechText, type VoiceLike } from "../model/speech.js";
+import { pickVoice, speechChunks, type VoiceLike } from "../model/speech.js";
 
 interface SynthLike {
   speak(u: unknown): void;
@@ -19,6 +19,7 @@ function getSynth(): SynthLike | null {
 
 let speaking = false;
 let activeKey: string | null = null;
+let generation = 0;
 const listeners = new Set<() => void>();
 
 function emit(): void {
@@ -43,6 +44,7 @@ export function speechState(): { speaking: boolean; key: string | null } {
 }
 
 export function stopSpeech(): void {
+  generation += 1;
   try {
     getSynth()?.cancel();
   } catch {
@@ -81,7 +83,7 @@ interface UtterCtor {
   new (): { text: string; voice: unknown; rate: number; onend: (() => void) | null; onerror: (() => void) | null };
 }
 
-/** Reads one reply aloud; false when this browser cannot speak or the reply has nothing to say. */
+/** Reads one reply aloud, chunk by chunk; false when this browser cannot speak or the reply has nothing to say. */
 export function speakText(text: string, voiceURI?: string, rate?: number, key?: string): boolean {
   const synth = getSynth();
   let Ctor: UtterCtor | null = null;
@@ -90,12 +92,15 @@ export function speakText(text: string, voiceURI?: string, rate?: number, key?: 
   } catch {
     Ctor = null;
   }
-  const clean = speechText(text);
-  if (!synth || !Ctor || !clean) {
+  const chunks = speechChunks(text);
+  if (!synth || !Ctor || chunks.length === 0) {
     return false;
   }
+  const Utter: UtterCtor = Ctor;
+  const gen = generation + 1;
+  generation = gen;
   const done = () => {
-    if (activeKey === (key ?? null)) {
+    if (generation === gen && activeKey === (key ?? null)) {
       speaking = false;
       activeKey = null;
       emit();
@@ -103,26 +108,42 @@ export function speakText(text: string, voiceURI?: string, rate?: number, key?: 
   };
   try {
     synth.cancel();
-    const u = new Ctor();
-    u.text = clean;
     const voices = synth.getVoices() ?? [];
     const v = pickVoice(voices, voiceURI);
-    if (v) {
-      const real = voices.find((x) => x.voiceURI === v.voiceURI);
-      u.voice = (real ?? v) as unknown;
-    }
-    u.rate = Math.min(1.5, Math.max(0.6, rate ?? 0.95));
-    u.onend = done;
-    u.onerror = done;
+    const real = v ? (voices.find((x) => x.voiceURI === v.voiceURI) ?? v) : null;
+    const clamped = Math.min(1.5, Math.max(0.6, rate ?? 0.95));
+    let index = 0;
+    const next = () => {
+      if (generation !== gen) {
+        return;
+      }
+      const piece = chunks[index];
+      if (piece === undefined) {
+        done();
+        return;
+      }
+      index += 1;
+      const u = new Utter();
+      u.text = piece;
+      if (real) {
+        u.voice = real as unknown;
+      }
+      u.rate = clamped;
+      u.onend = next;
+      u.onerror = next;
+      synth.speak(u);
+    };
     speaking = true;
     activeKey = key ?? null;
     emit();
-    synth.speak(u);
+    next();
     return true;
   } catch {
-    speaking = false;
-    activeKey = null;
-    emit();
+    if (generation === gen) {
+      speaking = false;
+      activeKey = null;
+      emit();
+    }
     return false;
   }
 }

@@ -818,29 +818,37 @@ function QueuedRow(props: {
         <ClockIcon size={14} className="shrink-0 text-subtle" />
         <span className="shrink-0 text-xs font-medium text-subtle">Queued</span>
       {editing ? (
-        <input
-          autoFocus
-          value={draft}
-          onChange={(e) => setDraft(e.target.value)}
-          onCompositionStart={ime.onCompositionStart}
-          onCompositionEnd={ime.onCompositionEnd}
-          onKeyUp={ime.onKeyUp}
-          onKeyDown={(e: ReactKeyboardEvent<HTMLInputElement>) => {
-            if (ime.isImeKey(e)) {
-              return;
-            }
-            if (e.key === "Enter") {
-              e.preventDefault();
-              void saveEdit();
-            } else if (e.key === "Escape") {
-              cancelEdit();
-            }
-          }}
-          aria-label="Edit queued message"
-          title="Enter to save, Esc to cancel"
-          spellCheck={false}
-          className="h-7 min-w-0 flex-1 rounded-md bg-raised px-2 text-sm text-fg outline-none focus-visible:ring-2 focus-visible:ring-accent"
-        />
+        <>
+          <input
+            autoFocus
+            value={draft}
+            onChange={(e) => setDraft(e.target.value)}
+            onCompositionStart={ime.onCompositionStart}
+            onCompositionEnd={ime.onCompositionEnd}
+            onKeyUp={ime.onKeyUp}
+            onKeyDown={(e: ReactKeyboardEvent<HTMLInputElement>) => {
+              if (ime.isImeKey(e)) {
+                return;
+              }
+              if (e.key === "Enter") {
+                e.preventDefault();
+                void saveEdit();
+              } else if (e.key === "Escape") {
+                cancelEdit();
+              }
+            }}
+            aria-label="Edit queued message"
+            title="Enter to save, Esc to cancel"
+            spellCheck={false}
+            className="h-7 min-w-0 flex-1 rounded-md bg-raised px-2 text-sm text-fg outline-none focus-visible:ring-2 focus-visible:ring-accent"
+          />
+          <Button size="sm" variant="ghost" onClick={cancelEdit}>
+            Cancel
+          </Button>
+          <Button size="sm" variant="secondary" disabled={!draft.trim()} onClick={() => void saveEdit()}>
+            Save
+          </Button>
+        </>
       ) : props.readOnly ? (
         <span className="min-w-0 flex-1 truncate text-sm text-muted">{echo.text}</span>
       ) : (
