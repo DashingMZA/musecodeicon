@@ -226,22 +226,31 @@ function routeWords(text: string): string[] {
 }
 
 /**
- * The folder skill a plain prompt reads like, if any: name words count triple, description words
- * single, and a lone weak match never fires. Only folder skills route — Muse loads its own "on"
- * skills itself, while these files are invisible to it. Null when nothing wins clearly.
+ * The folder skill a plain prompt reads like, if any. Only folder skills route — Muse loads its
+ * own "on" skills itself, while these files are invisible to it. Two guards keep stubs and
+ * coin flips quiet: under two content words never routes, and the winner must clear the
+ * runner-up by a margin. Null when nothing wins clearly.
  */
 export function routeSkill(prompt: string, skills: readonly SkillEntry[]): SkillEntry | null {
   const words = routeWords(prompt);
-  if (words.length === 0) {
+  if (words.length < 2) {
     return null;
   }
+  const folders = skills.filter((skill) => skill.scope === "folder");
+  if (folders.length === 0) {
+    return null;
+  }
+  // Frequency signals need a corpus: tiny catalogs score plain hits, big ones weight by rarity
+  // so generic words shared everywhere cannot crown an arbitrary skill.
+  return folders.length <= 4 ? routeSmall(words, folders) : routeWeighted(words, folders);
+}
+
+/** Plain hits for tiny catalogs: name words triple, description words single, strict winner. */
+function routeSmall(words: string[], folders: SkillEntry[]): SkillEntry | null {
   let best: SkillEntry | null = null;
   let bestScore = 0;
   let runnerUp = 0;
-  for (const skill of skills) {
-    if (skill.scope !== "folder") {
-      continue;
-    }
+  for (const skill of folders) {
     const names = new Set(routeWords(`${skill.name} ${skill.displayName}`));
     const descs = new Set(routeWords(skill.description));
     let score = 0;
@@ -260,7 +269,59 @@ export function routeSkill(prompt: string, skills: readonly SkillEntry[]): Skill
       runnerUp = score;
     }
   }
-  return best !== null && bestScore >= 3 && bestScore > runnerUp ? best : null;
+  return best !== null && bestScore >= 3 && bestScore - runnerUp >= 2 ? best : null;
+}
+
+/**
+ * Frequency-weighted hits: a word shared by every description is worth almost nothing, a rare
+ * one nearly everything. Name words still count triple. Synchronous and allocation-light
+ * enough to run on every send — one pass over the folder catalog.
+ */
+function routeWeighted(words: string[], folders: SkillEntry[]): SkillEntry | null {
+  const bags = folders.map((skill) => ({
+    skill,
+    names: new Set(routeWords(`${skill.name} ${skill.displayName}`)),
+    descs: new Set(routeWords(skill.description)),
+  }));
+  const df = new Map<string, number>();
+  for (const bag of bags) {
+    for (const word of bag.names) {
+      df.set(word, (df.get(word) ?? 0) + 1);
+    }
+    for (const word of bag.descs) {
+      if (!bag.names.has(word)) {
+        df.set(word, (df.get(word) ?? 0) + 1);
+      }
+    }
+  }
+  const idf = (word: string): number => Math.log(1 + bags.length / (1 + (df.get(word) ?? 0)));
+  let best: SkillEntry | null = null;
+  let bestScore = 0;
+  let bestMatches = 0;
+  let runnerUp = 0;
+  for (const bag of bags) {
+    let score = 0;
+    let matches = 0;
+    for (const word of words) {
+      if (bag.names.has(word)) {
+        score += 3 * idf(word);
+        matches += 1;
+      } else if (bag.descs.has(word)) {
+        score += idf(word);
+        matches += 1;
+      }
+    }
+    if (score > bestScore) {
+      runnerUp = bestScore;
+      bestScore = score;
+      bestMatches = matches;
+      best = bag.skill;
+    } else if (score > runnerUp) {
+      runnerUp = score;
+    }
+  }
+  // One shared word is an ecosystem, not a topic: big catalogs need two.
+  return best !== null && bestScore >= 2 && bestScore - runnerUp >= 1.5 && bestMatches >= 2 ? best : null;
 }
 
 /** The turn a skill invocation sends: the model gets instructions, the transcript shows what was typed. */

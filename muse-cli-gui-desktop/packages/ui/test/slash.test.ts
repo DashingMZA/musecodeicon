@@ -136,6 +136,32 @@ describe("skill routing", () => {
     const skills = [folder("a-reviewer", "Review code carefully"), folder("b-reviewer", "Review code carefully")];
     assert.equal(routeSkill("review this code carefully", skills), null, "a tie stays a plain prompt");
   });
+
+  it("stays quiet on stubs that name nothing", () => {
+    const skills = [folder("docker", "Build containers fast")];
+    assert.equal(routeSkill("go ahead", skills), null, "one content word");
+    assert.equal(routeSkill("yes do it", skills), null, "one content word");
+    assert.equal(routeSkill("rebuild the docker containers", skills)?.id, "folder:docker");
+  });
+
+  it("needs a margin, not just a lead", () => {
+    const skills = [folder("docker", "Build containers"), folder("shipper", "Ship images fast daily")];
+    assert.equal(routeSkill("docker images fast", skills), null, "3 over 2 is a coin flip");
+  });
+
+  it("weighs rare words over generic ones in big catalogs", () => {
+    const skills = [
+      folder("kubernetes", "Deploy containers to clusters"),
+      folder("one", "Manage app code and files"),
+      folder("two", "Manage app code and files"),
+      folder("three", "Manage app code and files"),
+      folder("four", "Manage app code and files"),
+      folder("five", "Manage app code and files"),
+    ];
+    assert.equal(routeSkill("deploy the app to kubernetes", skills)?.id, "folder:kubernetes");
+    assert.equal(routeSkill("open the app", skills), null, "generic words alone route nowhere");
+    assert.equal(routeSkill("configure the kubernetes thing", skills), null, "one shared word is an ecosystem, not a topic");
+  });
 });
 
 describe("saved Ultra effort", () => {

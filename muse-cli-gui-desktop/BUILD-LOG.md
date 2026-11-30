@@ -440,6 +440,12 @@ Ported from the bridge GUI (`gui/`, `muse-bridge.js`) into the desktop app, adap
 - **Preload** (`controller.preloadRecentThreads`, scheduled 1.5s after boot): loads the 4 newest unopened threads in the background (pinned first, two at a time), so clicking one is instant instead of waiting on resume+page round trips. Archived and settled threads stay cold; an explicit open wins ties through the existing load coalescing; disposed controllers cancel. One shot per boot.
 - Tests: 2 new controller cases (newest warmed, archived/settled skipped; cap of four with pinned first).
 
+### Unreleased — skill routing matches the chat
+
+- **Fix** (`routeSkill` in `model/slash.ts`): raw word-overlap let generic words crown arbitrary skills from huge catalogs. Now: stubs under two content words never route; tiny catalogs (≤4) keep plain hits with a strict margin; big catalogs weight hits by rarity across the catalog, need score ≥ 2 with margin ≥ 1.5, and need two distinct shared words (one is an ecosystem, not a topic).
+- **Verified** on the author's real 1000-skill scan: 10 sample prompts — old code misrouted two (testcontainers on "unit tests", silence-or-generic elsewhere), new code stays silent on all generic/anaphoric prompts and routes distinctive ones to the right skill (cate-cli twice); ~6ms per send, safe for send timing.
+- Tests: 3 new `slash.test.ts` cases (stubs, margin, weighted rarity + corroboration).
+
 ### Unreleased — deleted threads stay deleted on usage re-import
 
 - **Fix** (`importOmpUsage` in `ompUsage.ts`): the usage importer was the one session writer that ignored tombstones, so re-importing resurrected a deleted OMP thread's row. It now skips the row while still counting the calls. (Verified the main delete chain end to end: tombstones persist, discovery/load/update/archive all respect them.)
