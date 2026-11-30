@@ -1,6 +1,6 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
-import { cloneUrl, isFullPath, isSshPath, parentFolder, parseSshHost, repoName, sameFolder, splitBrowsePath, withTrailingSeparator } from "../src/model/paths.js";
+import { absoluteEntryPath, cloneUrl, isFullPath, isSshPath, parentFolder, parseSshHost, repoName, revealTarget, sameFolder, splitBrowsePath, withTrailingSeparator } from "../src/model/paths.js";
 
 describe("picker paths", () => {
   it("splits typed text into the folder to list and a filter", () => {
@@ -52,5 +52,20 @@ describe("picker paths", () => {
     assert.equal(cloneUrl("not a repo"), null);
     assert.equal(repoName("https://github.com/a/b.git"), "b");
     assert.equal(repoName("git@github.com:a/b.git"), "b");
+  });
+
+  it("joins tree entries in the cwd's own separators", () => {
+    assert.equal(absoluteEntryPath("D:\\Projects\\app", "src/a.ts"), "D:\\Projects\\app\\src\\a.ts");
+    assert.equal(absoluteEntryPath("D:\\Projects\\app\\", "src/a.ts"), "D:\\Projects\\app\\src\\a.ts");
+    assert.equal(absoluteEntryPath("/home/dev/app", "src/a.ts"), "/home/dev/app/src/a.ts");
+    assert.equal(absoluteEntryPath("/home/dev/app/", "/src/a.ts"), "/home/dev/app/src/a.ts");
+  });
+
+  it("reveals folders themselves and files through their parents", () => {
+    assert.equal(revealTarget("D:\\Projects\\app", "src", true), "D:\\Projects\\app\\src");
+    assert.equal(revealTarget("D:\\Projects\\app", "src/a.ts", false), "D:\\Projects\\app\\src\\");
+    assert.equal(revealTarget("/home/dev/app", "a.ts", false), "/home/dev/app/");
+    assert.equal(revealTarget("", "a.ts", false), null);
+    assert.equal(revealTarget("D:\\x", "", false), null);
   });
 });

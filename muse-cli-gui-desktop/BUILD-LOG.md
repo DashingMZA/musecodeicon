@@ -440,6 +440,12 @@ Ported from the bridge GUI (`gui/`, `muse-bridge.js`) into the desktop app, adap
 - **Preload** (`controller.preloadRecentThreads`, scheduled 1.5s after boot): loads the 4 newest unopened threads in the background (pinned first, two at a time), so clicking one is instant instead of waiting on resume+page round trips. Archived and settled threads stay cold; an explicit open wins ties through the existing load coalescing; disposed controllers cancel. One shot per boot.
 - Tests: 2 new controller cases (newest warmed, archived/settled skipped; cap of four with pinned first).
 
+### Unreleased — file tree context menu
+
+- **UI** (`FileTreeMenu` in `FilesPanel.tsx`, wrapping `TreeFile`/`TreeDir` rows): right-click replaces the browser menu. Files offer Open, Open in default app, Copy path, Copy relative path, Copy name, Copy as @mention, and Reveal in Explorer/Finder; folders offer Expand/Collapse, the three copies, and Reveal. Copies toast with the text; reveal passes the folder itself (or the file's parent) and disables honestly on SSH.
+- **Model** (`absoluteEntryPath`, `revealTarget` in `model/paths.ts`): cwd joining in native separators, null-safe.
+- Tests: 2 new `paths.test.ts` cases (joining per platform, reveal targets).
+
 ### Unreleased — composer speedup 10: scheduled send
 
 - **Controller + prefs** (`scheduleSend`/`cancelScheduledSend`/`rearmScheduledSends`, `prefs.scheduledSends`): one-shot delayed sends, text only, persisted in prefs and re-armed on boot. Overdue ones fire at once when recent; older than half a day drop with a toast. Firing forgets first so failures never resurrect; missing threads drop with a word; sends queue behind running turns.

@@ -1,16 +1,18 @@
-import { ArrowSquareOutIcon, ArrowsClockwiseIcon, CaretRightIcon, CodeIcon, EyeIcon, FileAudioIcon, FileCodeIcon, FileIcon, FileImageIcon, FileTextIcon, FileTxtIcon, FileVideoIcon, FolderIcon, FolderOpenIcon, MagnifyingGlassIcon, TreeViewIcon, XIcon } from "../ui/icons.js";
+import { ArrowSquareOutIcon, ArrowsClockwiseIcon, AtIcon, CaretRightIcon, CodeIcon, CopyIcon, EyeIcon, FileAudioIcon, FileCodeIcon, FileIcon, FileImageIcon, FileTextIcon, FileTxtIcon, FileVideoIcon, FolderIcon, FolderOpenIcon, MagnifyingGlassIcon, TreeViewIcon, XIcon } from "../ui/icons.js";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type PointerEvent, type ReactNode } from "react";
 import { shallowEqual, useApp, useController } from "../../app/context.js";
 import { useImeGuard } from "../../app/ime.js";
 import { useOverlayDragProps } from "../../app/frame.js";
+import { copyText } from "../../app/clipboard.js";
 import { errorKind, errorMessage } from "../../client.js";
 import { basenameOf, dirnameOf, fileKey, fileTarget, formatFileSize, isMarkdownPath, type LineRange } from "../../model/files.js";
 import { fileIconTone, folderTone } from "../../model/fileicons.js";
+import { absoluteEntryPath, isSshPath, revealTarget } from "../../model/paths.js";
 import { DEFAULT_FILES_WIDTH } from "../../model/store.js";
 import type { FileContent, FileEntry } from "../../types.js";
 import { FileLinksContext, Markdown, languageFromPath, type FileLinks } from "../ui/Markdown.js";
-import { Tip } from "../ui/overlays.js";
-import { Button, IconButton, Spinner, cn } from "../ui/primitives.js";
+import { ContextMenuContent, ContextMenuItem, ContextMenuRoot, ContextMenuSeparator, ContextMenuTrigger, Tip } from "../ui/overlays.js";
+import { Button, IconButton, Spinner, cn, isMac } from "../ui/primitives.js";
 import { highlight } from "sugar-high";
 
 /** Past this, source is shown as plain lines: highlighting a huge file would freeze the thread beside it. */
@@ -316,25 +318,98 @@ function TreeFolder(props: { sessionId: string; cwd: string; path: string; depth
   );
 }
 
+/** Right-click actions for a tree row: open, copy and reveal instead of the browser menu. */
+function FileTreeMenu(props: { sessionId: string; cwd: string; entry: FileEntry; open?: boolean; onToggleDir?: () => void }) {
+  const controller = useController();
+  const { entry } = props;
+  const isDir = entry.kind === "dir";
+  const absolute = absoluteEntryPath(props.cwd, entry.path);
+  const remote = isSshPath(props.cwd);
+  const reveal = revealTarget(props.cwd, entry.path, isDir);
+  const copy = async (text: string, what: string) => {
+    try {
+      await copyText(text);
+      controller.toast("success", `Copied ${what}`, text.length > 80 ? `${text.slice(0, 79)}…` : text);
+    } catch {
+      controller.toast("error", "Could not copy", "The clipboard refused the text.");
+    }
+  };
+  return (
+    <ContextMenuContent>
+      {isDir ? (
+        <ContextMenuItem
+          icon={<CaretRightIcon size={14} className={cn("transition-transform", props.open && "rotate-90")} />}
+          onSelect={() => props.onToggleDir?.()}
+        >
+          {props.open ? "Collapse folder" : "Expand folder"}
+        </ContextMenuItem>
+      ) : (
+        <>
+          <ContextMenuItem icon={<FileTextIcon size={14} />} onSelect={() => controller.openFile(props.sessionId, entry.path)}>
+            Open
+          </ContextMenuItem>
+          <ContextMenuItem icon={<ArrowSquareOutIcon size={14} />} onSelect={() => void controller.openFileExternally(props.cwd, entry.path)}>
+            Open in default app
+          </ContextMenuItem>
+        </>
+      )}
+      <ContextMenuSeparator />
+      <ContextMenuItem icon={<CopyIcon size={14} />} onSelect={() => void copy(absolute, "path")}>
+        Copy path
+      </ContextMenuItem>
+      <ContextMenuItem icon={<CopyIcon size={14} />} onSelect={() => void copy(entry.path, "relative path")}>
+        Copy relative path
+      </ContextMenuItem>
+      <ContextMenuItem icon={<CopyIcon size={14} />} onSelect={() => void copy(entry.name, "name")}>
+        Copy name
+      </ContextMenuItem>
+      {isDir ? null : (
+        <ContextMenuItem icon={<AtIcon size={14} />} onSelect={() => void copy(`@${entry.path}`, "@mention")}>
+          Copy as @mention
+        </ContextMenuItem>
+      )}
+      <ContextMenuSeparator />
+      <ContextMenuItem
+        icon={<FolderOpenIcon size={14} />}
+        disabled={remote || !reveal}
+        hint={remote ? "Local projects only" : undefined}
+        onSelect={() => {
+          if (reveal) {
+            void controller.revealPath(reveal);
+          }
+        }}
+      >
+        {`Reveal in ${isMac ? "Finder" : "Explorer"}`}
+      </ContextMenuItem>
+    </ContextMenuContent>
+  );
+}
+
 function TreeDir(props: { sessionId: string; cwd: string; entry: FileEntry; depth: number }) {
   const controller = useController();
   const open = useApp((s) => (s.fileTreeOpen[props.cwd] ?? []).includes(props.entry.path));
   const Icon = open ? FolderOpenIcon : FolderIcon;
+  const toggle = () => controller.toggleTreeFolder(props.cwd, props.entry.path);
   return (
     <div role="treeitem" aria-expanded={open}>
-      <button
-        type="button"
-        onClick={() => controller.toggleTreeFolder(props.cwd, props.entry.path)}
-        className={cn(
-          "flex h-7 w-full min-w-0 items-center gap-1.5 rounded-md pr-2 text-left text-sm hover:bg-hover",
-          props.entry.name.startsWith(".") ? "text-subtle" : "text-fg",
-        )}
-        style={{ paddingLeft: `${props.depth * 12 + 4}px` }}
-      >
-        <CaretRightIcon size={12} className={cn("shrink-0 text-subtle transition-transform duration-150", open && "rotate-90")} />
-        <Icon size={14} className={cn("shrink-0", folderTone(props.entry.name))} />
-        <span className="truncate">{props.entry.name}</span>
-      </button>
+      <ContextMenuRoot>
+        <ContextMenuTrigger asChild>
+          <button
+            type="button"
+            onClick={toggle}
+            className={cn(
+              "flex h-7 w-full min-w-0 items-center gap-1.5 rounded-md pr-2 text-left text-sm hover:bg-hover",
+              props.entry.name.startsWith(".") ? "text-subtle" : "text-fg",
+            )}
+            style={{ paddingLeft: `${props.depth * 12 + 4}px` }}
+          >
+            <CaretRightIcon size={12} className={cn("shrink-0 text-subtle transition-transform duration-150", open && "rotate-90")} />
+            <Icon size={14} className={cn("shrink-0", folderTone(props.entry.name))} />
+            <span className="truncate">{props.entry.name}</span>
+          </button>
+        </ContextMenuTrigger>
+        <FileTreeMenu sessionId={props.sessionId} cwd={props.cwd} entry={props.entry} open={open} onToggleDir={toggle} />
+      </ContextMenuRoot>
       {open ? <TreeFolder sessionId={props.sessionId} cwd={props.cwd} path={props.entry.path} depth={props.depth + 1} /> : null}
     </div>
   );
@@ -344,21 +419,26 @@ function TreeFile(props: { sessionId: string; cwd: string; entry: FileEntry; dep
   const controller = useController();
   const current = useApp((s) => s.filePanels[props.sessionId]?.active === props.entry.path);
   return (
-    <button
-      type="button"
-      role="treeitem"
-      aria-current={current || undefined}
-      onClick={() => controller.openFile(props.sessionId, props.entry.path)}
-      className={cn(
-        "flex h-7 w-full min-w-0 items-center gap-1.5 rounded-md pr-2 text-left text-sm hover:bg-hover",
-        current ? "bg-active text-fg" : props.entry.name.startsWith(".") ? "text-subtle" : "text-fg",
-      )}
-      style={{ paddingLeft: `${props.depth * 12 + 22}px` }}
-    >
-      <span className="shrink-0">{iconFor(props.entry.name)}</span>
-      <span className="min-w-0 flex-1 truncate">{props.entry.name}</span>
-      <span className="shrink-0 text-2xs text-subtle tabular-nums">{formatFileSize(props.entry.size)}</span>
-    </button>
+    <ContextMenuRoot>
+      <ContextMenuTrigger asChild>
+        <button
+          type="button"
+          role="treeitem"
+          aria-current={current || undefined}
+          onClick={() => controller.openFile(props.sessionId, props.entry.path)}
+          className={cn(
+            "flex h-7 w-full min-w-0 items-center gap-1.5 rounded-md pr-2 text-left text-sm hover:bg-hover",
+            current ? "bg-active text-fg" : props.entry.name.startsWith(".") ? "text-subtle" : "text-fg",
+          )}
+          style={{ paddingLeft: `${props.depth * 12 + 22}px` }}
+        >
+          <span className="shrink-0">{iconFor(props.entry.name)}</span>
+          <span className="min-w-0 flex-1 truncate">{props.entry.name}</span>
+          <span className="shrink-0 text-2xs text-subtle tabular-nums">{formatFileSize(props.entry.size)}</span>
+        </button>
+      </ContextMenuTrigger>
+      <FileTreeMenu sessionId={props.sessionId} cwd={props.cwd} entry={props.entry} />
+    </ContextMenuRoot>
   );
 }
 

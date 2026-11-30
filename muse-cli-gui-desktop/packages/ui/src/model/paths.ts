@@ -62,6 +62,31 @@ export function parentFolder(path: string): string | null {
   return index >= 0 ? trimmed.slice(0, index + 1) : null;
 }
 
+/**
+ * A project-relative entry as an absolute path in the cwd's own separator style,
+ * for copying and for opening in the OS file manager.
+ */
+export function absoluteEntryPath(cwd: string, rel: string): string {
+  const sep = cwd.includes("\\") ? "\\" : "/";
+  const base = withTrailingSeparator(cwd.trim(), sep);
+  return `${base}${rel.trim().replace(/^\/+/, "").split("/").join(sep)}`;
+}
+
+/**
+ * What "reveal in the file manager" opens for a tree entry: the folder itself
+ * for directories, the containing folder for files. Null when unresolvable.
+ */
+export function revealTarget(cwd: string, rel: string, isDir: boolean): string | null {
+  if (!cwd.trim() || !rel.trim()) {
+    return null;
+  }
+  const absolute = absoluteEntryPath(cwd, rel);
+  if (isDir) {
+    return absolute;
+  }
+  return parentFolder(absolute);
+}
+
 /** Whether two paths name the same folder, ignoring separator style, trailing separators and drive-path case. */
 export function sameFolder(a: string, b: string): boolean {
   const canonical = (path: string) => {
