@@ -218,6 +218,10 @@ const SKILLS_RETRY_MS = 10_000;
 const STALE_CHECK_MS = 30_000;
 /** How often an in-progress device-code login checks whether the account has signed in. */
 const LOGIN_POLL_MS = 2_000;
+/** Breathing room after boot before background threads warm up, so first paint wins the race. */
+const PRELOAD_DELAY_MS = 1_500;
+/** How many unopened threads warm up: enough for instant clicks, few enough to stay quiet. */
+const PRELOAD_COUNT = 4;
 /** Gives up polling after this many attempts (two minutes at `LOGIN_POLL_MS`); the modal stays open. */
 const LOGIN_POLL_MAX_ATTEMPTS = 60;
 /** A fold still showing a turn the server finished this long ago missed its ending: reload it. */
@@ -486,6 +490,7 @@ export class MuseCodeIconController {
       void this.loadFeedSettings();
       void this.loadPlanUsage();
       void this.loadAccounts();
+      this.schedulePreload();
     } catch (error) {
       this.update((s) => ({ ...s, boot: "error", bootError: errorMessage(error) }));
     }
@@ -863,6 +868,51 @@ export class MuseCodeIconController {
         error: errorMessage(error),
       });
     }
+  }
+
+  /** Warms the newest unopened threads once boot settles, so opening one is instant. One shot. */
+  private schedulePreload(): void {
+    if (this.disposed) {
+      return;
+    }
+    const handle = this.platform.schedule(() => {
+      if (!this.disposed) {
+        void this.preloadRecentThreads();
+      }
+    }, PRELOAD_DELAY_MS);
+    this.disposers.push(() => this.platform.cancel(handle));
+  }
+
+  /**
+   * Loads the newest unopened threads, two at a time: pinned first, then by activity.
+   * Archived and settled threads stay cold, and an explicit open always wins ties through
+   * the load coalescing — a warmup never fights the thread being read.
+   */
+  async preloadRecentThreads(): Promise<void> {
+    const open = this.state.route.kind === "thread" ? this.state.route.sessionId : null;
+    const ids = Object.values(this.state.sessions)
+      .filter(
+        (s) =>
+          !s.archived &&
+          !s.settled &&
+          s.sessionId !== open &&
+          this.state.threads[s.sessionId]?.load !== "ready" &&
+          !this.inflightLoads.has(s.sessionId),
+      )
+      .sort((a, b) => Number(b.pinned) - Number(a.pinned) || (b.activityAt > a.activityAt ? 1 : b.activityAt < a.activityAt ? -1 : 0))
+      .slice(0, PRELOAD_COUNT)
+      .map((s) => s.sessionId);
+    let next = 0;
+    const workers = [0, 1].map(async () => {
+      while (next < ids.length) {
+        if (this.disposed) {
+          return;
+        }
+        const id = ids[next++]!;
+        await this.loadThread(id);
+      }
+    });
+    await Promise.all(workers);
   }
 
   // ---------------------------------------------------------------- events

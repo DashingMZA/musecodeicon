@@ -620,6 +620,60 @@ describe("MuseCodeIconController", () => {
     stop();
   });
 
+  it("warms the newest unopened threads after boot", async () => {
+    const client = new FakeClient();
+    const at = (day: string) => `2026-09-${day}T00:00:00.000Z`;
+    client.listSessions = async () => [
+      { ...SESSION, sessionId: "s1", activityAt: at("11") },
+      { ...SESSION, sessionId: "s2", title: "Newest", activityAt: at("14") },
+      { ...SESSION, sessionId: "s3", title: "Middle", activityAt: at("12") },
+      { ...SESSION, sessionId: "s4", title: "Old", archived: true, activityAt: at("15") },
+      { ...SESSION, sessionId: "s5", title: "Settled", settled: true, activityAt: at("16") },
+    ];
+    const { controller, stop } = await started(client);
+    await settle();
+    await settle();
+    await settle();
+    const state = controller.store.get();
+    assert.equal(state.threads["s1"]?.load, "ready", "the open thread loads on its own");
+    assert.equal(state.threads["s2"]?.load, "ready", "newest first");
+    assert.equal(state.threads["s3"]?.load, "ready");
+    assert.equal(state.threads["s4"], undefined, "archived stays cold");
+    assert.equal(state.threads["s5"], undefined, "settled stays cold");
+    stop();
+  });
+
+  it("caps the warmup at four with pinned threads first", async () => {
+    const client = new FakeClient();
+    const at = (day: string) => `2026-09-${day}T00:00:00.000Z`;
+    client.listSessions = async () => [
+      { ...SESSION, sessionId: "s1", activityAt: at("11") },
+      { ...SESSION, sessionId: "s2", activityAt: at("10") },
+      { ...SESSION, sessionId: "s3", activityAt: at("12") },
+      { ...SESSION, sessionId: "s4", activityAt: at("13") },
+      { ...SESSION, sessionId: "s5", activityAt: at("14") },
+      { ...SESSION, sessionId: "s6", activityAt: at("15") },
+      { ...SESSION, sessionId: "s7", pinned: true, activityAt: at("09") },
+    ];
+    let loads = 0;
+    const base = client.transcript;
+    client.transcript = async () => {
+      loads += 1;
+      return base();
+    };
+    const { controller, stop } = await started(client);
+    await settle();
+    await settle();
+    await settle();
+    await settle();
+    const state = controller.store.get();
+    assert.equal(loads, 5, "the open thread plus four warmed");
+    assert.equal(state.threads["s7"]?.load, "ready", "pinned jumps the queue");
+    assert.equal(state.threads["s6"]?.load, "ready");
+    assert.equal(state.threads["s2"], undefined, "the oldest stays cold past the cap");
+    stop();
+  });
+
   it("loads the thread-title switch at boot and flips it with rollback", async () => {
     const client = new FakeClient();
     client.titleSettings = { enabled: false, modelId: "m1" };

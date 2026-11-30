@@ -435,6 +435,11 @@ Ported from the bridge GUI (`gui/`, `muse-bridge.js`) into the desktop app, adap
 - **Snippets** (`model/snippets.ts`, `TemplatesPicker`): templates accept `${1:label}` tab stops, `$1` mirrors (bare `$1` without a definition stays literal, so shell keeps its dollars), `$0` final caret, and `${date}`/`${time}`/`${datetime}`/`${cwd}` built-ins. Filling selects the first stop; Tab/Shift-Tab walks them with drift tracking as you type, until the caret moves by hand. Picker rows show field counts.
 - Tests: `dictation.test.ts` (merge, error copy), `snippets.test.ts` (expansion, mirrors, literals, stops, context).
 
+### Unreleased — cold-start thread warmup
+
+- **Preload** (`controller.preloadRecentThreads`, scheduled 1.5s after boot): loads the 4 newest unopened threads in the background (pinned first, two at a time), so clicking one is instant instead of waiting on resume+page round trips. Archived and settled threads stay cold; an explicit open wins ties through the existing load coalescing; disposed controllers cancel. One shot per boot.
+- Tests: 2 new controller cases (newest warmed, archived/settled skipped; cap of four with pinned first).
+
 ## Unofficial notice
 
 MuseCodeIcon is an unofficial community project. Not made, endorsed, or
