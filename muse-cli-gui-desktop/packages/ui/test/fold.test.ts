@@ -14,6 +14,7 @@ import {
   updateEcho,
   lastPrompt,
   promptHistory,
+  uniquePrompts,
 } from "../src/model/fold.js";
 import type { ViewEvent } from "../src/types.js";
 import { historyEvents, liveEvents } from "./fixtures/probe.js";
@@ -629,5 +630,10 @@ describe("promptHistory", () => {
 
   it("is empty for a thread with no prompts", () => {
     assert.deepEqual(promptHistory(emptyFold()), []);
+  });
+
+  it("drops repeats keeping the newest first", () => {
+    assert.deepEqual(uniquePrompts(["b", "a", "b", "c", "a"]), ["b", "a", "c"]);
+    assert.deepEqual(uniquePrompts([]), []);
   });
 });

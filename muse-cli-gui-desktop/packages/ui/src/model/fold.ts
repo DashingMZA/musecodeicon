@@ -1039,6 +1039,18 @@ export function lastPrompt(fold: ThreadFold): string | null {
   return promptHistory(fold)[0] ?? null;
 }
 
+/** Newest-first prompts with repeats dropped, for the history palette. */
+export function uniquePrompts(prompts: string[]): string[] {
+  const seen = new Set<string>();
+  return prompts.filter((prompt) => {
+    if (seen.has(prompt)) {
+      return false;
+    }
+    seen.add(prompt);
+    return true;
+  });
+}
+
 /**
  * Muse 1.4.4 seeds a new side chat with copies of its thread's turns, each one failed with this
  * reason, though a side chat is meant to open empty (Muse #49416). They are not the side chat's own

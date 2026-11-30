@@ -1,4 +1,4 @@
-import { ArrowUpIcon, ArrowsInIcon, BookmarkSimpleIcon, BrainIcon, CaretDownIcon, CpuIcon, FolderIcon, GitBranchIcon, LightningIcon, LockIcon, MicrophoneIcon, MicrophoneSlashIcon, NotePencilIcon, QuestionIcon, ShieldChevronIcon, ShieldIcon, ShieldWarningIcon, SparkleIcon, SquareIcon, TerminalWindowIcon, TrashIcon, UserIcon, WrenchIcon } from "../ui/icons.js";
+import { ArrowUpIcon, ArrowsInIcon, BookmarkSimpleIcon, BrainIcon, CaretDownIcon, ClockCounterClockwiseIcon, CpuIcon, FolderIcon, GitBranchIcon, LightningIcon, LockIcon, MicrophoneIcon, MicrophoneSlashIcon, NotePencilIcon, QuestionIcon, ShieldChevronIcon, ShieldIcon, ShieldWarningIcon, SparkleIcon, SquareIcon, TerminalWindowIcon, TrashIcon, UserIcon, WrenchIcon } from "../ui/icons.js";
 import {
   forwardRef,
   useCallback,
@@ -39,6 +39,7 @@ import { PixelFlow } from "../ui/PixelFlow.js";
 import { ContextMeter } from "./ContextPanel.js";
 import { SlashMenu, slashOptionId, type SlashMenuState } from "./SlashMenu.js";
 import { SwapIcon } from "../ui/sourced.js";
+import { HistoryPalette } from "../palette/HistoryPalette.js";
 import { FOCUS_HOME } from "../../app/a11y.js";
 
 const DRAFT_PREFIX = "musecodeicon.draft.";
@@ -276,6 +277,7 @@ export function Composer(props: ComposerProps) {
   const dictating = dict.listening && dict.key === draftKey;
   // Terminal-style prompt recall: the index into history, and the draft it replaced.
   const [histIndex, setHistIndex] = useState<number | null>(null);
+  const [historyOpen, setHistoryOpen] = useState(false);
   const stash = useRef("");
   // Tab stops from a filled snippet: Tab/Shift-Tab walks them until the caret moves by hand.
   const [snippet, setSnippet] = useState<{ stops: SnippetStop[]; index: number; len: number } | null>(null);
@@ -909,6 +911,13 @@ export function Composer(props: ComposerProps) {
               })();
             }}
           />
+          {props.sessionId ? (
+            <Tip label="Search sent prompts">
+              <IconButton size="md" label="Search sent prompts" onClick={() => setHistoryOpen(true)}>
+                <ClockCounterClockwiseIcon size={15} />
+              </IconButton>
+            </Tip>
+          ) : null}
           <TaskModePicker sessionId={props.sessionId} side={props.variant === "home" ? "bottom" : "top"} />
           <ModelPicker sessionId={props.sessionId} side={props.variant === "home" ? "bottom" : "top"} />
           <EffortPicker side={props.variant === "home" ? "bottom" : "top"} />
@@ -979,6 +988,22 @@ export function Composer(props: ComposerProps) {
           </button>
         </Tip>
       </div>
+      {props.sessionId ? (
+        <HistoryPalette
+          open={historyOpen}
+          onOpenChange={setHistoryOpen}
+          sessionId={props.sessionId}
+          onPick={(prompt) => {
+            setText(prompt);
+            setHistIndex(null);
+            ref.current?.focus();
+            requestAnimationFrame(() => {
+              ref.current?.setSelectionRange(prompt.length, prompt.length);
+              setCaret(prompt.length);
+            });
+          }}
+        />
+      ) : null}
     </div>
   );
 }

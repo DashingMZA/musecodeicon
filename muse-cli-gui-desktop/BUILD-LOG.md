@@ -440,6 +440,11 @@ Ported from the bridge GUI (`gui/`, `muse-bridge.js`) into the desktop app, adap
 - **Preload** (`controller.preloadRecentThreads`, scheduled 1.5s after boot): loads the 4 newest unopened threads in the background (pinned first, two at a time), so clicking one is instant instead of waiting on resume+page round trips. Archived and settled threads stay cold; an explicit open wins ties through the existing load coalescing; disposed controllers cancel. One shot per boot.
 - Tests: 2 new controller cases (newest warmed, archived/settled skipped; cap of four with pinned first).
 
+### Unreleased — composer speedup 5: searchable prompt history
+
+- **UI** (`HistoryPalette.tsx`, history button in `Composer.tsx`): cmdk palette over the open thread's sent prompts (newest first, deduped via `uniquePrompts` in `model/fold.ts`); picking one fills the composer with caret at the end. Per-thread: no prompt text is persisted anywhere, so cross-thread search would need a store first.
+- Tests: `uniquePrompts` dedupe cases in `fold.test.ts`.
+
 ### Unreleased — composer speedup 4: live token estimate
 
 - **UI** (`DraftEstimate` in `Composer.tsx`, exported `estimateTokens` in `model/usage.ts`): the bottom row shows `~N tokens · ~$M` for the draft, priced with the thread's model rates when published. Honest tooltip: draft text alone, files and mentions add more, reply costs extra. Tokens-only on the new-thread composer.
