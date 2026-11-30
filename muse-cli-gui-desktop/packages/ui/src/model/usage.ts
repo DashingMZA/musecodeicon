@@ -38,7 +38,8 @@ const SLICE_LABELS: Record<SliceKey, string> = {
   system: "System prompt and tools",
 };
 
-function estimate(text: string | null | undefined): number {
+/** Rough tokens for a stretch of text; the composer's live estimate uses the same rule. */
+export function estimateTokens(text: string | null | undefined): number {
   return text ? Math.ceil(text.length / CHARS_PER_TOKEN) : 0;
 }
 
@@ -96,15 +97,15 @@ export function contextBreakdown(fold: ThreadFold, models: readonly ModelOption[
   };
   for (const item of items) {
     if (item.kind === "userMessage") {
-      raw.prompts += estimate(item.displayText ?? item.text);
+      raw.prompts += estimateTokens(item.displayText ?? item.text);
     } else if (item.kind === "agentMessage") {
-      raw.replies += estimate(item.text);
+      raw.replies += estimateTokens(item.text);
     } else if (item.kind === "toolCall") {
-      raw.tools += estimate(item.args) + estimate(item.visibleOutput);
+      raw.tools += estimateTokens(item.args) + estimateTokens(item.visibleOutput);
     } else if (item.kind === "userShell") {
-      raw.tools += estimate(item.commandText) + estimate(item.visibleOutput);
+      raw.tools += estimateTokens(item.commandText) + estimateTokens(item.visibleOutput);
     } else if (item.kind === "subagent") {
-      raw.subagents += estimate(item.result?.summary ?? item.result?.text ?? item.objective);
+      raw.subagents += estimateTokens(item.result?.summary ?? item.result?.text ?? item.objective);
     }
   }
   const used = usage.usedTokens;
@@ -381,7 +382,7 @@ export function sessionUsage(fold: ThreadFold, models: readonly ModelOption[]): 
       const name = item.tool ?? "tool";
       const entry = tools.get(name) ?? { tool: name, calls: 0, tokens: 0 };
       entry.calls += 1;
-      entry.tokens += estimate(item.args) + estimate(item.visibleOutput);
+      entry.tokens += estimateTokens(item.args) + estimateTokens(item.visibleOutput);
       tools.set(name, entry);
     } else if (item.kind === "subagent" && item.usage) {
       const tokens = (item.usage.inputTokens ?? 0) + (item.usage.outputTokens ?? 0);

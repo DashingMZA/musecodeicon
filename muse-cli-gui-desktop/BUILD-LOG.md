@@ -440,6 +440,11 @@ Ported from the bridge GUI (`gui/`, `muse-bridge.js`) into the desktop app, adap
 - **Preload** (`controller.preloadRecentThreads`, scheduled 1.5s after boot): loads the 4 newest unopened threads in the background (pinned first, two at a time), so clicking one is instant instead of waiting on resume+page round trips. Archived and settled threads stay cold; an explicit open wins ties through the existing load coalescing; disposed controllers cancel. One shot per boot.
 - Tests: 2 new controller cases (newest warmed, archived/settled skipped; cap of four with pinned first).
 
+### Unreleased — composer speedup 4: live token estimate
+
+- **UI** (`DraftEstimate` in `Composer.tsx`, exported `estimateTokens` in `model/usage.ts`): the bottom row shows `~N tokens · ~$M` for the draft, priced with the thread's model rates when published. Honest tooltip: draft text alone, files and mentions add more, reply costs extra. Tokens-only on the new-thread composer.
+- Tests: `estimateTokens` cases appended to the existing `usage.test.ts` (which this change briefly overwrote and restored — the count dip to 494 was that overwrite, not lost coverage).
+
 ### Unreleased — composer speedup 3: draft polish
 
 - **Server** (`polish.ts`, `POST /api/polish`): one cheap `muse exec` (minimal effort, single step, no session log) rewrites the draft three ways — tighten, expand, fix tone — with code, paths, mentions and commands held byte-identical. Unknown modes, empties and oversized drafts are 400s; failed or empty model answers are 500s.

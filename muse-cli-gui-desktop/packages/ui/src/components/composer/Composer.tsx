@@ -30,7 +30,8 @@ import { isSshPath } from "../../model/paths.js";
 import { matchSlash, parseSlash, resolveSlash, slashCommands, type SlashCommand } from "../../model/slash.js";
 import { countPlaceholders, expandSnippet, snippetContext, type SnippetStop } from "../../model/snippets.js";
 import type { SkillsState } from "../../model/store.js";
-import { contextUsageOf, lastTurnSpeed, streamingSpeed } from "../../model/usage.js";
+import { contextUsageOf, estimateTokens, lastTurnSpeed, streamingSpeed } from "../../model/usage.js";
+import { costOf, formatCost, listedPrice } from "../../model/pricing.js";
 import type { ApprovalMode, PolishMode, ReasoningEffort } from "../../types.js";
 import { Menu, MenuContent, MenuItem, MenuLabel, MenuOption, MenuRadioGroup, MenuSeparator, MenuTrigger, Modal, Tip, FLOATING } from "../ui/overlays.js";
 import { Button, IconButton, MOD, Spinner, cn } from "../ui/primitives.js";
@@ -129,6 +130,25 @@ function DictateButton(props: {
           <MicrophoneIcon size={15} />
         )}
       </IconButton>
+    </Tip>
+  );
+}
+
+/** What the draft alone would roughly cost to send: tokens always, money when the model prices. */
+function DraftEstimate(props: { sessionId: string | null; text: string }) {
+  const modelId = useApp((s) => (props.sessionId ? (s.sessions[props.sessionId]?.modelId ?? null) : null));
+  const tokens = estimateTokens(props.text);
+  if (tokens === 0) {
+    return null;
+  }
+  const price = listedPrice(modelId);
+  const cost = price ? costOf(price, { promptTokens: tokens, outputTokens: 0 }) : null;
+  return (
+    <Tip label="Rough input size and cost of the draft text alone — attached files and @mentions add more, and the reply costs extra.">
+      <span tabIndex={0} className="shrink-0 px-1 text-xs text-subtle tabular-nums">
+        ~{formatTokens(tokens)}
+        {cost !== null && price ? ` · ~${formatCost(cost, price.currency)}` : ""}
+      </span>
     </Tip>
   );
 }
@@ -897,6 +917,7 @@ export function Composer(props: ComposerProps) {
         </div>
         {props.sessionId ? <SpeedReadout sessionId={props.sessionId} /> : null}
         {props.sessionId ? <CostMeter sessionId={props.sessionId} /> : null}
+        <DraftEstimate sessionId={props.sessionId} text={text} />
         {props.running && props.sessionId && hasText ? (
           <Tip label="Stop the turn" shortcut={["Esc"]}>
             <IconButton

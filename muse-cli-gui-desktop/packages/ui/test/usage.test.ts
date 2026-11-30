@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { parseModelList } from "../src/client.js";
 import { applyEvents, emptyFold } from "../src/model/fold.js";
 import { formatElapsed, formatSpeed } from "../src/model/format.js";
-import { contextBreakdown, contextUsageOf, lastTurnSpeed, sessionUsage, streamingSpeed, turnSpeed, turnSpeeds } from "../src/model/usage.js";
+import { contextBreakdown, contextUsageOf, estimateTokens, lastTurnSpeed, sessionUsage, streamingSpeed, turnSpeed, turnSpeeds } from "../src/model/usage.js";
 import type { ModelOption, ViewEvent } from "../src/types.js";
 import { historyEvents, liveEvents, modelList } from "./fixtures/probe.js";
 
@@ -121,5 +121,15 @@ describe("context and session usage", () => {
     assert.equal(breakdown?.slices.find((slice) => slice.key === "summary")?.tokens, 300);
     assert.equal(breakdown?.slices.find((slice) => slice.key === "system")?.tokens, 1600);
     assert.deepEqual(sessionUsage(fold, []).compactions, [{ itemId: "c1", trigger: "manual", outcome: "compacted", before: 5000, after: 300 }]);
+  });
+});
+
+describe("estimateTokens", () => {
+  it("counts about four characters per token, rounded up", () => {
+    assert.equal(estimateTokens(null), 0);
+    assert.equal(estimateTokens(""), 0);
+    assert.equal(estimateTokens("1234"), 1);
+    assert.equal(estimateTokens("12345"), 2);
+    assert.equal(estimateTokens("Fix the footer"), 4);
   });
 });
