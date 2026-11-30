@@ -440,6 +440,11 @@ Ported from the bridge GUI (`gui/`, `muse-bridge.js`) into the desktop app, adap
 - **Preload** (`controller.preloadRecentThreads`, scheduled 1.5s after boot): loads the 4 newest unopened threads in the background (pinned first, two at a time), so clicking one is instant instead of waiting on resume+page round trips. Archived and settled threads stay cold; an explicit open wins ties through the existing load coalescing; disposed controllers cancel. One shot per boot.
 - Tests: 2 new controller cases (newest warmed, archived/settled skipped; cap of four with pinned first).
 
+### Unreleased — deleted threads stay deleted on usage re-import
+
+- **Fix** (`importOmpUsage` in `ompUsage.ts`): the usage importer was the one session writer that ignored tombstones, so re-importing resurrected a deleted OMP thread's row. It now skips the row while still counting the calls. (Verified the main delete chain end to end: tombstones persist, discovery/load/update/archive all respect them.)
+- Tests: 1 new `ompUsage.test.ts` case (delete → re-import stays gone, calls intact).
+
 ### Unreleased — multicolor transcript chrome, skills docked in files
 
 - **Work log** (`items.tsx`, `TOOL_TONES` + `Row iconTone`): all 13 tool kinds read in their own hues — shell green, read sky, edit amber, write lime, search cyan, list violet, web blue, question fuchsia, plan emerald, agent orange, goal rose, monitor teal, generic purple. Side chats fuchsia, history indigo, peer messages pink, thought dots violet, diff pencils amber. Warn/danger tones still override everywhere.

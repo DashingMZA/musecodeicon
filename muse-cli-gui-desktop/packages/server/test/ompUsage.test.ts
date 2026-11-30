@@ -380,6 +380,19 @@ describe("importOmpUsage", () => {
     const cwds = store.listUsage().map((row) => row.projectCwd).sort();
     assert.deepEqual(cwds, ["E:\\work\\existing", "E:\\work\\new"]);
   });
+
+  it("never resurrects a deleted thread on re-import, but keeps its usage", async () => {
+    const dir = await sessionsDir({
+      "--E--work--app--/gone.jsonl": sessionFile([message("e1")], "gone-1", "E:\\work\\app"),
+    });
+    const store = new MuseCodeIconStore(":memory:");
+    await importOmpUsage(dir, store);
+    assert.ok(store.getSession("omp:gone-1"), "imported first");
+    assert.equal(store.deleteSession("omp:gone-1"), true);
+    await importOmpUsage(dir, store);
+    assert.equal(store.getSession("omp:gone-1"), null, "a re-import stays deleted");
+    assert.equal(store.listUsage().length, 1, "its calls still count");
+  });
 });
 
 describe("POST /api/usage/import-omp", () => {

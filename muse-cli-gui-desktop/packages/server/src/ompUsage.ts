@@ -331,7 +331,10 @@ export async function importOmpUsage(
         continue;
       }
       counts.sessions += 1;
-      if (parsed.cwd) {
+      // A usage re-import must not resurrect a deleted thread: its calls still count,
+      // but the session row stays gone.
+      const tombstoned = store.isDeletedSession(`omp:${parsed.sessionId}`);
+      if (parsed.cwd && !tombstoned) {
         // Hide only projects the import itself created: new rows default to visible, and with
         // their sessions archived on arrival the sidebar would otherwise sort these empty
         // OMP-only folders to the top. Pre-existing MuseCodeIcon projects keep their visibility.
