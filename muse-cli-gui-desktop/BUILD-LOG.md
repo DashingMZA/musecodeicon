@@ -448,31 +448,6 @@ Ported from the bridge GUI (`gui/`, `muse-bridge.js`) into the desktop app, adap
 - **Preload** (`controller.preloadRecentThreads`, scheduled 1.5s after boot): loads the 4 newest unopened threads in the background (pinned first, two at a time), so clicking one is instant instead of waiting on resume+page round trips. Archived and settled threads stay cold; an explicit open wins ties through the existing load coalescing; disposed controllers cancel. One shot per boot.
 - Tests: 2 new controller cases (newest warmed, archived/settled skipped; cap of four with pinned first).
 
-#### skill routing matches the chat
-
-- **Fix** (`routeSkill` in `model/slash.ts`): raw word-overlap let generic words crown arbitrary skills from huge catalogs. Now: stubs under two content words never route; tiny catalogs (≤4) keep plain hits with a strict margin; big catalogs weight hits by rarity across the catalog, need score ≥ 2 with margin ≥ 1.5, and need two distinct shared words (one is an ecosystem, not a topic).
-- **Verified** on the author's real 1000-skill scan: 10 sample prompts — old code misrouted two (testcontainers on "unit tests", silence-or-generic elsewhere), new code stays silent on all generic/anaphoric prompts and routes distinctive ones to the right skill (cate-cli twice); ~6ms per send, safe for send timing.
-- Tests: 3 new `slash.test.ts` cases (stubs, margin, weighted rarity + corroboration).
-
-#### deleted threads stay deleted on usage re-import
-
-- **Fix** (`importOmpUsage` in `ompUsage.ts`): the usage importer was the one session writer that ignored tombstones, so re-importing resurrected a deleted OMP thread's row. It now skips the row while still counting the calls. (Verified the main delete chain end to end: tombstones persist, discovery/load/update/archive all respect them.)
-- Tests: 1 new `ompUsage.test.ts` case (delete → re-import stays gone, calls intact).
-
-#### multicolor transcript chrome, skills docked in files
-
-- **Work log** (`items.tsx`, `TOOL_TONES` + `Row iconTone`): all 13 tool kinds read in their own hues — shell green, read sky, edit amber, write lime, search cyan, list violet, web blue, question fuchsia, plan emerald, agent orange, goal rose, monitor teal, generic purple. Side chats fuchsia, history indigo, peer messages pink, thought dots violet, diff pencils amber. Warn/danger tones still override everywhere.
-- **Prose + footer** (`theme.css`, `Transcript.tsx`): numbered-list markers cycle gold/teal/purple; footer shows Completed in sharp yellow, sky clock with violet meridiem, green speed, red cost, gold speaker, sky copy; the chip edit pencil turns gold.
-- **Header + plan** (`ThreadView.tsx`, `Requests.tsx`): project gold, branch orange, lock amber, files cyan, VS Code blue, skills violet, cards teal; plan header emerald, cancelled rose, todo sky.
-- **Skills strip** (`FileSkills` in `FilesPanel.tsx`): collapsible bottom section with count badge, workspace skill list, add-folder form and Settings link; loads on first expand, top menu untouched.
-- Tests: none — className/CSS/JSX only, covered by the UI suite staying green.
-
-#### file tree context menu
-
-- **UI** (`FileTreeMenu` in `FilesPanel.tsx`, wrapping `TreeFile`/`TreeDir` rows): right-click replaces the browser menu. Files offer Open, Open in default app, Copy path, Copy relative path, Copy name, Copy as @mention, and Reveal in Explorer/Finder; folders offer Expand/Collapse, the three copies, and Reveal. Copies toast with the text; reveal passes the folder itself (or the file's parent) and disables honestly on SSH.
-- **Model** (`absoluteEntryPath`, `revealTarget` in `model/paths.ts`): cwd joining in native separators, null-safe.
-- Tests: 2 new `paths.test.ts` cases (joining per platform, reveal targets).
-
 #### composer speedup 10: scheduled send
 
 - **Controller + prefs** (`scheduleSend`/`cancelScheduledSend`/`rearmScheduledSends`, `prefs.scheduledSends`): one-shot delayed sends, text only, persisted in prefs and re-armed on boot. Overdue ones fire at once when recent; older than half a day drop with a toast. Firing forgets first so failures never resurrect; missing threads drop with a word; sends queue behind running turns.
@@ -520,6 +495,38 @@ Ported from the bridge GUI (`gui/`, `muse-bridge.js`) into the desktop app, adap
 #### release notes on the releases page
 
 - **CI** (`notes` job in `.github/workflows/release.yml`): releases shipped with boilerplate bodies only. A post-build job now prepends the tagged version's `changelog.generated.ts` entry (the same notes the app shows in-app) under a `## What's new in X` header, idempotently. Backfilled v3.2.0–v3.2.3 by hand with the same text.
+
+### Unreleased
+
+#### Sends land where they started
+
+- **Fix** (send pinning in `controller.ts`, `Composer.tsx`): switching threads mid-send used to retarget the message — the composer awaited mention reads before sending, and delivery re-read the live route after skill awaits. The destination is now pinned synchronously at send entry (thread id, or new-thread cwd) and threaded through slash, shell, skill and plain paths; fallbacks behave exactly as before when nothing is pinned.
+- Tests: 2 new controller cases (mid-flight switch to another thread; home send starting fresh mid-flight).
+
+#### skill routing matches the chat
+
+- **Fix** (`routeSkill` in `model/slash.ts`): raw word-overlap let generic words crown arbitrary skills from huge catalogs. Now: stubs under two content words never route; tiny catalogs (≤4) keep plain hits with a strict margin; big catalogs weight hits by rarity across the catalog, need score ≥ 2 with margin ≥ 1.5, and need two distinct shared words (one is an ecosystem, not a topic).
+- **Verified** on the author's real 1000-skill scan: 10 sample prompts — old code misrouted two (testcontainers on "unit tests", silence-or-generic elsewhere), new code stays silent on all generic/anaphoric prompts and routes distinctive ones to the right skill (cate-cli twice); ~6ms per send, safe for send timing.
+- Tests: 3 new `slash.test.ts` cases (stubs, margin, weighted rarity + corroboration).
+
+#### deleted threads stay deleted on usage re-import
+
+- **Fix** (`importOmpUsage` in `ompUsage.ts`): the usage importer was the one session writer that ignored tombstones, so re-importing resurrected a deleted OMP thread's row. It now skips the row while still counting the calls. (Verified the main delete chain end to end: tombstones persist, discovery/load/update/archive all respect them.)
+- Tests: 1 new `ompUsage.test.ts` case (delete → re-import stays gone, calls intact).
+
+#### multicolor transcript chrome, skills docked in files
+
+- **Work log** (`items.tsx`, `TOOL_TONES` + `Row iconTone`): all 13 tool kinds read in their own hues — shell green, read sky, edit amber, write lime, search cyan, list violet, web blue, question fuchsia, plan emerald, agent orange, goal rose, monitor teal, generic purple. Side chats fuchsia, history indigo, peer messages pink, thought dots violet, diff pencils amber. Warn/danger tones still override everywhere.
+- **Prose + footer** (`theme.css`, `Transcript.tsx`): numbered-list markers cycle gold/teal/purple; footer shows Completed in sharp yellow, sky clock with violet meridiem, green speed, red cost, gold speaker, sky copy; the chip edit pencil turns gold.
+- **Header + plan** (`ThreadView.tsx`, `Requests.tsx`): project gold, branch orange, lock amber, files cyan, VS Code blue, skills violet, cards teal; plan header emerald, cancelled rose, todo sky.
+- **Skills strip** (`FileSkills` in `FilesPanel.tsx`): collapsible bottom section with count badge, workspace skill list, add-folder form and Settings link; loads on first expand, top menu untouched.
+- Tests: none — className/CSS/JSX only, covered by the UI suite staying green.
+
+#### file tree context menu
+
+- **UI** (`FileTreeMenu` in `FilesPanel.tsx`, wrapping `TreeFile`/`TreeDir` rows): right-click replaces the browser menu. Files offer Open, Open in default app, Copy path, Copy relative path, Copy name, Copy as @mention, and Reveal in Explorer/Finder; folders offer Expand/Collapse, the three copies, and Reveal. Copies toast with the text; reveal passes the folder itself (or the file's parent) and disables honestly on SSH.
+- **Model** (`absoluteEntryPath`, `revealTarget` in `model/paths.ts`): cwd joining in native separators, null-safe.
+- Tests: 2 new `paths.test.ts` cases (joining per platform, reveal targets).
 
 ## Unofficial notice
 

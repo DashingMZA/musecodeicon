@@ -205,6 +205,8 @@ interface TurnDelivery {
   previews?: EchoAttachment[];
   /** Deliver to this thread rather than wherever the user is standing now: a retry belongs to the turn that failed. */
   sessionId?: string;
+  /** Start the new thread here when no thread is bound, pinned at send time for the same reason. */
+  newThreadCwd?: string | null;
 }
 
 export interface SendOptions extends TurnDelivery {
@@ -1190,10 +1192,15 @@ export class MuseCodeIconController {
     if (!trimmed && files.length === 0) {
       return false;
     }
+    // Where the prompt goes is pinned here, synchronously: anything resolved later would follow
+    // the user to whatever thread they opened mid-send.
+    const route = this.state.route;
+    const bound = options.sessionId ?? (route.kind === "thread" ? route.sessionId : null);
+    const newCwd = !bound && route.kind === "new" ? route.cwd : null;
     if (!options.raw && trimmed) {
       const shell = /^!\s*([\s\S]+)$/.exec(trimmed);
       if (shell) {
-        return this.runShell((shell[1] as string).trim());
+        return this.runShell((shell[1] as string).trim(), bound, newCwd);
       }
       const parsed = parseSlash(trimmed);
       if (parsed) {
@@ -1204,6 +1211,8 @@ export class MuseCodeIconController {
           // A command that sends a prompt takes the files along; one that opens a picker has none to take.
           attachments: files,
           previews: options.previews,
+          sessionId: bound ?? undefined,
+          newThreadCwd: newCwd,
         });
       }
     }
@@ -1211,8 +1220,6 @@ export class MuseCodeIconController {
     // model to end every reply with suggestions, while the echo keeps the clean text.
     // A task mode frames the prompt the same way, ahead of the text.
     // Raw sends and slash, skill and shell expansions keep their exact bytes.
-    const route = this.state.route;
-    const bound = options.sessionId ?? (route.kind === "thread" ? route.sessionId : null);
     if (!options.raw) {
       // Matched synchronously, so an unmatched prompt reaches the send exactly as before.
       const match = this.matchSkill(bound, trimmed);
@@ -1225,6 +1232,8 @@ export class MuseCodeIconController {
             attachments: files,
             previews: options.previews,
             displayText: auto.displayText,
+            sessionId: bound ?? undefined,
+            newThreadCwd: newCwd,
           });
         }
       }
@@ -1237,6 +1246,8 @@ export class MuseCodeIconController {
       attachments: files,
       previews: options.previews,
       displayText: options.displayText ?? trimmed,
+      sessionId: bound ?? undefined,
+      newThreadCwd: newCwd,
     });
   }
 
@@ -1275,11 +1286,11 @@ export class MuseCodeIconController {
     }
   }
 
-  /** The project a new thread starts in: the new-thread screen's, else the last one used. */
-  private newThreadTarget(): string | null {
+  /** The project a new thread starts in: the pinned one when a send captured it, else the live fallback chain. */
+  private newThreadTarget(pinnedCwd?: string | null): string | null {
     const route = this.state.route;
     const target =
-      (route.kind === "new" ? route.cwd : null) ?? this.state.prefs.lastProject ?? this.state.projects[0]?.cwd ?? null;
+      pinnedCwd ?? (route.kind === "new" ? route.cwd : null) ?? this.state.prefs.lastProject ?? this.state.projects[0]?.cwd ?? null;
     if (!target) {
       this.toast("info", "Add a project first", "Pick the folder Muse should work in.");
       this.setAddProjectOpen(true);
@@ -1287,14 +1298,14 @@ export class MuseCodeIconController {
     return target;
   }
 
-  /** Sends a prompt to the open thread, or starts a thread with it. */
+  /** Sends a prompt to its pinned thread, or starts a thread with it where it was pinned. */
   private deliver(text: string, options: TurnDelivery): Promise<boolean> {
     const route = this.state.route;
     const bound = options.sessionId ?? (route.kind === "thread" ? route.sessionId : null);
     if (bound) {
       return this.sendToThread(bound, text, options, false);
     }
-    const target = this.newThreadTarget();
+    const target = this.newThreadTarget(options.newThreadCwd ?? undefined);
     if (!target) {
       return Promise.resolve(false);
     }
@@ -3438,12 +3449,11 @@ export class MuseCodeIconController {
     }
   }
 
-  private async runShell(command: string): Promise<boolean> {
-    const route = this.state.route;
-    if (route.kind === "thread") {
-      return this.runCommand(route.sessionId, command);
+  private async runShell(command: string, bound: string | null, newThreadCwd: string | null): Promise<boolean> {
+    if (bound) {
+      return this.runCommand(bound, command);
     }
-    const target = this.newThreadTarget();
+    const target = this.newThreadTarget(newThreadCwd);
     return target ? this.startThread(target, `!${command}`, (sessionId) => this.runCommand(sessionId, command)) : false;
   }
 
@@ -3495,10 +3505,9 @@ export class MuseCodeIconController {
   }
 
   private async runSlash(typed: string, parsed: ParsedSlash, options: TurnDelivery): Promise<boolean> {
-    const route = this.state.route;
-    // A retry names the thread the command belongs to; a typed command acts wherever the user is.
+    // A retry names the thread the command belongs to; a typed command acts where it was typed.
     const bound = options.sessionId ?? null;
-    const cwd = bound ? (this.state.sessions[bound]?.cwd ?? null) : this.composerCwd();
+    const cwd = bound ? (this.state.sessions[bound]?.cwd ?? null) : (options.newThreadCwd ?? this.composerCwd());
     // A skill typed before the workspace's skills arrived waits for them instead of reading as unknown;
     // built-ins other than `/skill` never wait on a slow skills list.
     const builtin = slashCommands([], { inThread: true }).find((c) => c.name === parsed.name || c.aliases.includes(parsed.name));
@@ -3516,7 +3525,7 @@ export class MuseCodeIconController {
       return this.runSkill(resolved.skill, resolved.args, typed, cwd, options);
     }
     const { command, args } = resolved;
-    const sessionId = bound ?? (route.kind === "thread" ? route.sessionId : null);
+    const sessionId = bound;
     if (command.needsThread && !sessionId) {
       this.toast("info", `Open a thread to use /${command.name}`);
       return false;
@@ -3553,7 +3562,7 @@ export class MuseCodeIconController {
         if (sessionId) {
           return this.setGoal(sessionId, args, typed, options);
         }
-        const target = this.newThreadTarget();
+        const target = this.newThreadTarget(options.newThreadCwd ?? undefined);
         if (!target) {
           return false;
         }

@@ -2929,6 +2929,73 @@ describe("MuseCodeIconController", () => {
     stop();
   });
 
+  it("sends to the thread it started in when the user switches mid-flight", async () => {
+    const client = new FakeClient();
+    client.listSessions = async () => [SESSION, { ...SESSION, sessionId: "s2", title: "Other" }];
+    client.skills = [
+      {
+        id: "folder:docker",
+        name: "docker",
+        displayName: "docker",
+        description: "Build and run containers",
+        shortDescription: null,
+        scope: "folder",
+        activation: "user-invocable-only",
+      },
+    ];
+    let release!: () => void;
+    const gate = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    const body = client.skillBody.bind(client);
+    client.skillBody = (async (...args: [string, string]) => {
+      await gate;
+      return body(...args);
+    }) as typeof client.skillBody;
+    const { controller, stop } = await started(client);
+    await controller.loadSkills("/work/app");
+    const sending = controller.send("rebuild the docker images");
+    await settle();
+    controller.openThread("s2");
+    release();
+    assert.equal(await sending, true);
+    assert.equal(client.sent.at(-1)?.sessionId, "s1", "the send stays where it began");
+    assert.ok(controller.store.get().threads["s1"]!.fold.echoes.some((e) => e.text.includes("rebuild the docker images")));
+    assert.equal(controller.store.get().threads["s2"]?.fold.echoes.length ?? 0, 0, "the new thread stays clean");
+    stop();
+  });
+
+  it("starts the new thread where the send began", async () => {
+    const client = new FakeClient();
+    const { controller, stop } = await started(client, "");
+    controller.navigate({ kind: "new", cwd: "/work/app" });
+    let release!: () => void;
+    const gate = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    const start = client.startSession.bind(client);
+    client.startSession = (async (...args: [string, { approvalMode?: string; modelId?: string; accountId?: string | null }?]) => {
+      await gate;
+      await start(...args);
+      return { ...SESSION, sessionId: "s9", title: "Fresh" };
+    }) as typeof client.startSession;
+    const sending = controller.send("hello fresh thread");
+    await settle();
+    controller.openThread("s1");
+    release();
+    assert.equal(await sending, true);
+    assert.equal(client.startCalls.at(-1)?.cwd, "/work/app", "a new thread starts, nothing hijacks s1");
+    assert.ok(
+      !(controller.store.get().threads["s1"]?.fold.echoes ?? []).some((e) => e.text.includes("hello fresh thread")),
+      "s1 never sees it",
+    );
+    assert.ok(
+      (controller.store.get().threads["s9"]?.fold.echoes ?? []).some((e) => e.text.includes("hello fresh thread")),
+      "the fresh thread carries it",
+    );
+    stop();
+  });
+
   it("installs Muse, then takes the re-probed environment", async () => {
     const client = new FakeClient();
     const { controller, stop } = await started(client);

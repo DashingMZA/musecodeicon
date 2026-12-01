@@ -516,6 +516,9 @@ export function Composer(props: ComposerProps) {
     if ((!hasText && files.length === 0) || props.readOnly || starting) {
       return;
     }
+    // Pinned now: mention reads below await, and the send must land where it started.
+    const sessionId = props.sessionId ?? null;
+    const cwd = props.cwd ?? null;
     const value = text;
     const outgoing = files;
     if (!tryConsume(value, outgoing)) {
@@ -567,6 +570,8 @@ export function Composer(props: ComposerProps) {
       attachments: outgoing.map(toOutgoing),
       previews: outgoing.map(toPreview),
       displayText: value,
+      sessionId: sessionId ?? undefined,
+      newThreadCwd: sessionId ? undefined : (cwd ?? undefined),
     });
     if (!sent) {
       consumedRef.current = null;
@@ -583,10 +588,12 @@ export function Composer(props: ComposerProps) {
     if (!tryConsume(value, null)) {
       return;
     }
+    const sessionId = props.sessionId ?? null;
+    const cwd = props.cwd ?? null;
     setText("");
     setHistIndex(null);
     stopSpeech();
-    const sent = await controller.send(value, { raw });
+    const sent = await controller.send(value, { raw, sessionId: sessionId ?? undefined, newThreadCwd: sessionId ? undefined : (cwd ?? undefined) });
     if (!sent) {
       consumedRef.current = null;
       setText(value);
