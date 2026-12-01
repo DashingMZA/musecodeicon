@@ -616,7 +616,7 @@ Ported from the bridge GUI (`gui/`, `muse-bridge.js`) into the desktop app, adap
 - **Fix** (send pinning in `controller.ts`, `Composer.tsx`): switching threads mid-send used to retarget the message — the composer awaited mention reads before sending, and delivery re-read the live route after skill awaits. The destination is now pinned synchronously at send entry (thread id, or new-thread cwd) and threaded through slash, shell, skill and plain paths; fallbacks behave exactly as before when nothing is pinned.
 - Tests: 2 new controller cases (mid-flight switch to another thread; home send starting fresh mid-flight).
 
-## Unreleased
+## v3.4.0 — colours, window memory, honest skills count
 
 ### A colour per name: the multicolour pass
 

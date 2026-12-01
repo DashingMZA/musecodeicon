@@ -159,6 +159,7 @@ apps/web         same UI against a remote daemon
 - [x] Send pinning, shine sweep, top-row tools, open skills (`v3.3.1`)
 - [x] Idle auto-follow (`v3.3.2`)
 - [x] Thoughts stay open, GPL-3.0 licence, tests in CI (`v3.3.3`)
+- [x] A colour per name, window size and display remembered, honest skills count (`v3.4.0`)
 - [ ] Post-v1: mobile relay to steer running sessions from a phone
 
 ## Install
