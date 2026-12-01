@@ -521,6 +521,13 @@ Ported from the bridge GUI (`gui/`, `muse-bridge.js`) into the desktop app, adap
 - **Model** (`absoluteEntryPath`, `revealTarget` in `model/paths.ts`): cwd joining in native separators, null-safe.
 - Tests: 2 new `paths.test.ts` cases (joining per platform, reveal targets).
 
+### Unreleased
+
+#### Idle auto-follow in threads
+
+- **UI** (`Transcript.tsx`): while a turn runs and the reader sits up-thread without input for two minutes, the view glides back to the latest on its own. Only real input (wheel, touch, scroll keys) resets the clock; programmatic scrolls never do, and any scroll by hand postpones it. Checked every 15s; manual Latest pill unchanged.
+- Tests: none — timer/DOM behavior without a harness, covered by the UI suite staying green.
+
 ## Unofficial notice
 
 MuseCodeIcon is an unofficial community project. Not made, endorsed, or
