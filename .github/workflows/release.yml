@@ -386,6 +386,21 @@ jobs:
           # of every sums file until v3.3.2. Nothing else in this folder starts with the prefix.
           sha256sum MuseCodeIcon* > SHA256SUMS
           cat SHA256SUMS
+          # Verify before publishing: every installer downloaded above must have a line, and every
+          # line must match its file. A sums file that silently omits an asset is worse than none,
+          # which is how the rpm went missing from v3.3.2.
+          for pattern in "${installers[@]}"; do
+            for file in $pattern; do
+              grep -q "  ${file}$" SHA256SUMS || { echo "::error::SHA256SUMS is missing $file" >&2; exit 1; }
+            done
+          done
+          entries=$(wc -l < SHA256SUMS)
+          files=$(ls -1 MuseCodeIcon* | wc -l)
+          if [ "$entries" -ne "$files" ]; then
+            echo "::error::SHA256SUMS has $entries lines for $files files" >&2
+            exit 1
+          fi
+          sha256sum --check --strict SHA256SUMS
           gh release upload "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" SHA256SUMS --clobber
 
   # The release body starts as boilerplate; this prepends the version's own changelog entry

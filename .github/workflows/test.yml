@@ -1,0 +1,35 @@
+name: Tests
+
+# Until this existed, the only workflow was release.yml: it builds installers on a `v*` tag and
+# runs no tests, so a regression could reach main and only surface when someone ran a suite by
+# hand. This runs them on every push and pull request instead.
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+# A new push supersedes an in-flight run for the same branch.
+concurrency:
+  group: tests-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  unit:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: muse-cli-gui-desktop
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          # .nvmrc pins 22; `engines` requires >=22.
+          node-version-file: muse-cli-gui-desktop/.nvmrc
+          cache: npm
+          cache-dependency-path: muse-cli-gui-desktop/package-lock.json
+      - name: Install
+        run: npm ci
+      # Each workspace's `test` script builds first, so this covers the TypeScript too.
+      - name: Test every workspace
+        run: npm test
