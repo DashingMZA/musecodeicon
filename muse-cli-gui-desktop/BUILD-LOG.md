@@ -496,18 +496,6 @@ Ported from the bridge GUI (`gui/`, `muse-bridge.js`) into the desktop app, adap
 
 - **CI** (`notes` job in `.github/workflows/release.yml`): releases shipped with boilerplate bodies only. A post-build job now prepends the tagged version's `changelog.generated.ts` entry (the same notes the app shows in-app) under a `## What's new in X` header, idempotently. Backfilled v3.2.0–v3.2.3 by hand with the same text.
 
-### Unreleased
-
-#### Active-row shine sweep
-
-- **CSS** (`.row-active::after` + `musecodeicon-row-shine` in `theme.css`): a gold sheen sweeps right to left across the open thread's sidebar row every 3 seconds (sweep then rest, loop restarts invisibly off-screen). Static design untouched; honors reduced-motion.
-- Tests: none — pure CSS, verified present in the built bundle.
-
-#### Sends land where they started
-
-- **Fix** (send pinning in `controller.ts`, `Composer.tsx`): switching threads mid-send used to retarget the message — the composer awaited mention reads before sending, and delivery re-read the live route after skill awaits. The destination is now pinned synchronously at send entry (thread id, or new-thread cwd) and threaded through slash, shell, skill and plain paths; fallbacks behave exactly as before when nothing is pinned.
-- Tests: 2 new controller cases (mid-flight switch to another thread; home send starting fresh mid-flight).
-
 #### skill routing matches the chat
 
 - **Fix** (`routeSkill` in `model/slash.ts`): raw word-overlap let generic words crown arbitrary skills from huge catalogs. Now: stubs under two content words never route; tiny catalogs (≤4) keep plain hits with a strict margin; big catalogs weight hits by rarity across the catalog, need score ≥ 2 with margin ≥ 1.5, and need two distinct shared words (one is an ecosystem, not a topic).
@@ -538,3 +526,20 @@ Ported from the bridge GUI (`gui/`, `muse-bridge.js`) into the desktop app, adap
 MuseCodeIcon is an unofficial community project. Not made, endorsed, or
 supported by Meta; not affiliated with Meta. "Muse" and "Muse Code" are
 trademarks of Meta, used here only to describe what this client connects to.
+
+
+### Unreleased
+
+#### Active-row shine sweep
+
+- **CSS** (`.row-active::after` + `musecodeicon-row-shine` in `theme.css`): a gold sheen sweeps right to left across the open thread's sidebar row every 3 seconds (sweep then rest, loop restarts invisibly off-screen). Static design untouched; honors reduced-motion.
+- Tests: none — pure CSS, verified present in the built bundle.
+
+#### Sends land where they started
+
+- **Fix** (send pinning in `controller.ts`, `Composer.tsx`): switching threads mid-send used to retarget the message — the composer awaited mention reads before sending, and delivery re-read the live route after skill awaits. The destination is now pinned synchronously at send entry (thread id, or new-thread cwd) and threaded through slash, shell, skill and plain paths; fallbacks behave exactly as before when nothing is pinned.
+- Tests: 2 new controller cases (mid-flight switch to another thread; home send starting fresh mid-flight).
+
+
+
+

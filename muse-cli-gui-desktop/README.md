@@ -137,7 +137,7 @@ apps/web         same UI against a remote daemon
 - [x] In-app Windows updates, turn rail position, chip prefill (`v3.2.1`)
 - [x] Bright current-thread row, release health-check fix (`v3.2.2`)
 - [x] Queue reorder, full-spectrum icons, split chips, status colors (`v3.2.3`)
-- [x] Ten composer speedups, multicolor chrome, skills strip, lasting fixes (`v3.3.0`)
+- [x] Ten composer speedups, file menu, multicolor chrome, skills strip, lasting fixes (`v3.3.0`)
 - [ ] Post-v1: mobile relay to steer running sessions from a phone
 
 ## Install
