@@ -528,6 +528,13 @@ Ported from the bridge GUI (`gui/`, `muse-bridge.js`) into the desktop app, adap
 - **UI** (`Transcript.tsx`): while a turn runs and the reader sits up-thread without input for two minutes, the view glides back to the latest on its own. Only real input (wheel, touch, scroll keys) resets the clock; programmatic scrolls never do, and any scroll by hand postpones it. Checked every 15s; manual Latest pill unchanged.
 - Tests: none — timer/DOM behavior without a harness, covered by the UI suite staying green.
 
+### Unreleased
+
+#### Send-fix verification (mkl-verify-fix)
+
+- **Verify** (fix `5a6a5b1`, `controller.ts` + `Composer.tsx`): the mid-flight regression test fails on the pre-fix tree for exactly the reported reason (`the send stays where it began: 's2' !== 's1'` — `deliver()` falls back to the live route when the skill path passes no pin) and passes on `v3.3.1`; whole UI suite 529/529 on the release tree. Run in throwaway git worktrees with identical `node_modules`, byte-identical test file both sides.
+- **Caveats found while verifying.** The new-thread test passes on both trees (baseline binds synchronously before any await, and the fixture's only project is `/work/app`), so only the mid-flight test counts as regression evidence. A failing test also never reaches `stop()`, leaving controller timers alive so `node --test` never exits — the baseline run had to be killed after its TAP showed all tests done; pristine baseline exits 171/171 clean.
+
 ## Unofficial notice
 
 MuseCodeIcon is an unofficial community project. Not made, endorsed, or
