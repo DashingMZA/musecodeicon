@@ -521,7 +521,7 @@ Ported from the bridge GUI (`gui/`, `muse-bridge.js`) into the desktop app, adap
 - **Model** (`absoluteEntryPath`, `revealTarget` in `model/paths.ts`): cwd joining in native separators, null-safe.
 - Tests: 2 new `paths.test.ts` cases (joining per platform, reveal targets).
 
-### Unreleased
+### v3.3.2 — idle auto-follow
 
 #### Idle auto-follow in threads
 

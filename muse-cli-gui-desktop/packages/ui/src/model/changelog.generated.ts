@@ -9,6 +9,10 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: readonly ChangelogEntry[] = [
   {
+    "version": "3.3.2",
+    "body": "### Added\n\n- **Idle auto-follow.** While a turn runs and you sit up-thread without input for two minutes, the view glides back to the latest on its own. Any scroll by hand postpones it."
+  },
+  {
     "version": "3.3.1",
     "body": "### Changed\n\n- **Roomier composer.** Templates, polish, schedule, history search and batch queue move to the top toolbar; the context ring stays last on the right.\n- **Shining row.** A gold sheen sweeps the open thread's sidebar row every few seconds.\n- **Skills in view.** The file panel's skills strip starts open.\n\n### Fixed\n\n- **Sends land where they started.** Switching threads mid-send no longer retargets the message."
   },
