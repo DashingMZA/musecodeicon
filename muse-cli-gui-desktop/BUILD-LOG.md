@@ -659,6 +659,38 @@ interpolation, because a computed `text-${hue}-600` is invisible to Tailwind's s
 - Tests: 529/529 UI suite after `npm run build`; no new tests — the change is presentational and the tone map
   is the already-tested one.
 
+### The window remembers where it was
+
+- **Desktop shell** (new `apps/desktop/src-tauri/src/window_state.rs`, wired in `main.rs`): the window's size,
+  position, display, maximized and fullscreen state now survive a restart, written to
+  `window-state.json` in the app config directory.
+- **Why not the window-state plugin.** Tauri's own plugin persists physical pixels. A window captured at
+  150% scale therefore reopens as the same number of *logical* pixels on a 100% display, which is 1.5x too
+  large — precisely the "always opens wider than the display" symptom. This stores the size in logical
+  pixels instead, and clamps it to `monitor size − 24 x 48` (taskbar and frame) with the 880x560 minimum as
+  a floor, so no saved state can produce a window bigger than the screen it lands on.
+- **Same display.** The monitor is saved by name, with its origin as a fallback for platforms that name no
+  monitors, and the window's offset *from that monitor's origin* is what gets restored. A display that
+  moved, changed resolution or changed scale still opens the window in the same relative spot; a monitor
+  that is gone falls back to the primary, centred. The position is clamped so the title bar can never
+  restore above the top edge and a 160x120 strip always stays reachable.
+- **Maximized and fullscreen.** Those two flags are saved separately from the geometry, and while either is
+  active the geometry is left alone — otherwise quitting from a maximized window would record the screen's
+  size as the user's chosen size and the window would never come back small again. They are re-applied last,
+  after the size and position, because maximizing resets the geometry.
+- **No flash on open.** When a saved placement exists the window is built `visible(false)`, placed, and only
+  then shown; without one it opens exactly as before. Every resize and move writes at most once per 700 ms,
+  and close or destroy forces the final write.
+- **Verification:** `cargo check` clean, and `cargo test` on the desktop crate 13/13. The placement arithmetic
+  is a pure `place()` function precisely so it could be tested without a display; its five cases are the bug
+  and its neighbours: a 2560x1440 window restored on 1920x1080 comes back 1896x1032 fully on screen; the
+  100x80 offset follows its monitor when that monitor moves to x=1920 (window lands at 2020, not 100); a
+  saved `y` of −900 is pulled back to 0 so the title bar stays grabbable; a window whose display is gone is
+  clamped back within 160px of the screen; a 400x300 window gets the 880x560 minimum.
+- **Not run:** the packaged app was not rebuilt or launched here, so the parts that need a real window —
+  saving on close, the maximized/fullscreen flags, and the actual reopen on the second display — are
+  reasoned from the API contracts, not observed. They need one launch on the two-display machine.
+
 ## Unofficial notice
 
 MuseCodeIcon is an unofficial community project. Not made, endorsed, or

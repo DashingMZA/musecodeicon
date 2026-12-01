@@ -4,6 +4,7 @@
 
 #[cfg(windows)]
 mod redraw;
+mod window_state;
 
 use std::ffi::OsStr;
 // Unix-only: the PATH augmentation hands OsString values around, and the Windows build never sees those functions.
@@ -615,6 +616,9 @@ fn main() {
                 let _ = booted_tx.send(boot_server(&boot_handle));
             });
             // Open the window at once on a splash page; the server can take a few seconds to probe WSL.
+            // Restore the last placement before the window is ever shown, so it does not appear at
+            // the default size and then jump to the remembered one on a different display.
+            let saved = window_state::load(app.handle());
             let mut builder = WebviewWindowBuilder::new(app, "main", WebviewUrl::External(SPLASH_PAGE.parse()?))
                 .title("MuseCodeIcon by Don PELY")
                 .inner_size(1280.0, 820.0)
@@ -640,6 +644,9 @@ fn main() {
                     }
                     true
                 });
+            if saved.is_some() {
+                builder = builder.visible(false);
+            }
             if CUSTOM_FRAME {
                 builder = builder.decorations(false).initialization_script(FRAME_SCRIPT);
             }
@@ -654,6 +661,10 @@ fn main() {
                     .initialization_script(OVERLAY_SCRIPT);
             }
             let window = builder.build()?;
+            if let Some(saved) = saved {
+                window_state::apply(&window, &saved);
+                let _ = window.show();
+            }
             // WebView2 can stop drawing when a monitor comes online or the resolution or scale changes.
             #[cfg(windows)]
             redraw::keep_drawing(&window, CUSTOM_FRAME);
@@ -681,6 +692,16 @@ fn main() {
                 #[cfg(windows)]
                 if let tauri::WindowEvent::CloseRequested { .. } = event {
                     close_even_if_page_is_stuck(window);
+                }
+                match event {
+                    // The last placement of a closing window: force the write past the throttle.
+                    tauri::WindowEvent::CloseRequested { .. } | tauri::WindowEvent::Destroyed => {
+                        window_state::save(window, true);
+                    }
+                    tauri::WindowEvent::Resized(_) | tauri::WindowEvent::Moved(_) => {
+                        window_state::save(window, false);
+                    }
+                    _ => {}
                 }
                 if let tauri::WindowEvent::Destroyed = event {
                     if let Some(state) = window.app_handle().try_state::<ServerChild>() {
