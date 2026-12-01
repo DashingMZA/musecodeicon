@@ -319,8 +319,29 @@
      to find at a glance. The wash stays at 20% so the row's smallest text keeps its contrast
      in both themes (measured through the same oklch-to-sRGB formula as the tokens above). */
   .row-active {
+    position: relative;
+    overflow: hidden;
     background: color-mix(in oklch, var(--accent) 20%, transparent);
     box-shadow: inset 3px 0 0 0 var(--accent);
+  }
+
+  /* A gold sheen sweeps right to left every few seconds; the static look never changes. */
+  .row-active::after {
+    content: "";
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    left: 0;
+    width: 38%;
+    background: linear-gradient(
+      100deg,
+      transparent,
+      color-mix(in oklch, var(--accent) 38%, transparent) 50%,
+      transparent
+    );
+    transform: translateX(300%) skewX(-12deg);
+    animation: musecodeicon-row-shine 3s ease-in-out infinite;
+    pointer-events: none;
   }
 
   /* Running indicator: a quarter ring that turns. Reduced motion keeps the ring, drops the turn. */
@@ -841,6 +862,25 @@
   }
   50% {
     opacity: 0.45;
+  }
+}
+
+/* The active sidebar row's shine: across in the first half of the cycle, then rest. Both ends park off-screen, so the loop restarts invisibly. */
+@keyframes musecodeicon-row-shine {
+  0% {
+    transform: translateX(300%) skewX(-12deg);
+  }
+  42% {
+    transform: translateX(-130%) skewX(-12deg);
+  }
+  100% {
+    transform: translateX(-130%) skewX(-12deg);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .row-active::after {
+    display: none;
   }
 }
 

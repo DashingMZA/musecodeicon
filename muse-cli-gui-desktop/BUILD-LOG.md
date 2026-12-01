@@ -498,6 +498,11 @@ Ported from the bridge GUI (`gui/`, `muse-bridge.js`) into the desktop app, adap
 
 ### Unreleased
 
+#### Active-row shine sweep
+
+- **CSS** (`.row-active::after` + `musecodeicon-row-shine` in `theme.css`): a gold sheen sweeps right to left across the open thread's sidebar row every 3 seconds (sweep then rest, loop restarts invisibly off-screen). Static design untouched; honors reduced-motion.
+- Tests: none — pure CSS, verified present in the built bundle.
+
 #### Sends land where they started
 
 - **Fix** (send pinning in `controller.ts`, `Composer.tsx`): switching threads mid-send used to retarget the message — the composer awaited mention reads before sending, and delivery re-read the live route after skill awaits. The destination is now pinned synchronously at send entry (thread id, or new-thread cwd) and threaded through slash, shell, skill and plain paths; fallbacks behave exactly as before when nothing is pinned.
