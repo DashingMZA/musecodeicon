@@ -643,6 +643,8 @@ export const ReasoningRow = memo(function ReasoningRow(props: { item: MspItem })
         )
       }
       label={running ? <Shimmer>Thinking</Shimmer> : <span className="text-muted">Thought</span>}
+      // Thoughts come out open: the text is what the user is reading, and making them click every one is the annoyance.
+      defaultOpen
       detail={headline || undefined}
       body={text ? <Markdown text={text} className="text-sm text-muted" /> : undefined}
     />

@@ -387,12 +387,14 @@ const TurnBlock = memo(
     const closed = useApp((s) => (turn.turnId ? s.prefs.dismissedTurnErrors.includes(`${props.sessionId}:${turn.turnId}`) : false));
     const failed = info?.terminal === "failed" && !info.dismissed && !closed;
     const cancelled = info?.terminal === "cancelled";
-    const hasWork = turn.entries.length > 0;
     // Items outside any turn are the user's own `!` commands: shown as they are, never folded into a work log.
     const standalone = !turn.turnId && !turn.prompt;
     // A finished turn folds its work into one line. The rows stay where they were and are only hidden, so
     // finishing never rebuilds the turn under a screen reader: the reply it was reading keeps its place.
-    const logged = !turn.running && !standalone && hasWork;
+    // Thoughts are exempt: they stay on screen when the turn ends, so reading them never needs the work-log
+    // header clicked. A turn with nothing but thoughts gets no header at all.
+    const hasFoldableWork = turn.entries.some((item) => item.kind !== "reasoning");
+    const logged = !turn.running && !standalone && hasFoldableWork;
     const keepOpen = useApp((s) => s.prefs.expandWork);
     const [expanded, setExpanded] = useState<boolean | null>(null);
     const workRef = useRef<HTMLDivElement>(null);
@@ -412,8 +414,13 @@ const TurnBlock = memo(
       );
     }
     for (const item of turn.entries) {
+      const thought = item.kind === "reasoning";
       rows.push(
-        <div key={item.itemId} hidden={!open} className={logged ? "ml-[7px] border-l border-line py-0.5 pl-4" : "py-[3px]"}>
+        <div
+          key={item.itemId}
+          hidden={!open && !thought}
+          className={logged && open ? "ml-[7px] border-l border-line py-0.5 pl-4" : "py-[3px]"}
+        >
           <Entry item={item} gate={props.gates[item.itemId]} answers={props.answers[item.itemId] ?? null} sessionId={props.sessionId} />
         </div>,
       );
