@@ -529,7 +529,7 @@ Ported from the bridge GUI (`gui/`, `muse-bridge.js`) into the desktop app, adap
 - **UI** (`Transcript.tsx`): while a turn runs and the reader sits up-thread without input for two minutes, the view glides back to the latest on its own. Only real input (wheel, touch, scroll keys) resets the clock; programmatic scrolls never do, and any scroll by hand postpones it. Checked every 15s; manual Latest pill unchanged.
 - Tests: none — timer/DOM behavior without a harness, covered by the UI suite staying green.
 
-### Unreleased
+### v3.3.3 — thoughts stay open, GPL-3.0, tests in CI
 
 #### Send-fix verification (mkl-verify-fix)
 

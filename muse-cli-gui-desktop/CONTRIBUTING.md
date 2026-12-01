@@ -77,7 +77,7 @@ Two environment notes from measuring this on Windows, so a red suite does not se
 - Ten `packages/server` file-viewer tests fail with `EPERM` when Node cannot create symlinks (a Developer Mode or elevated shell normally can). Everything else in that suite passes.
 - The `packages/daemon` WSL probe has two tests that assert what is installed on the machine; they disagree with a machine that has the Windows `muse` installed, or a WSL default distro that differs from the one they assume.
 
-None of those suites runs in CI. The only workflow is `.github/workflows/release.yml` at the repository root: it builds the Windows, macOS and Linux installers on a `v*` tag and launches each bundle it ships to prove it answers its own UI, but it runs no tests, so run the ones for the workspaces you touched before you open a PR. For the desktop crate, also run:
+`.github/workflows/test.yml` runs every one of those suites on each push to `main` and on every pull request, so a PR that breaks one shows it. It cannot run the desktop crate, so still run that yourself. The other workflow, `.github/workflows/release.yml`, builds the Windows, macOS and Linux installers on a `v*` tag, launches each bundle it ships to prove it answers its own UI, and verifies the published `SHA256SUMS` against the files it just uploaded. For the desktop crate, run:
 
 ```bash
 cd apps/desktop/src-tauri && cargo check && cargo test

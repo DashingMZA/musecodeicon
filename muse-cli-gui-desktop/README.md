@@ -111,6 +111,8 @@ Muse Code today is terminal-only (`muse`, on macOS, Linux and Windows). MuseCode
 - **Send pinning** - switching threads mid-send never retargets the message
 - **Shine sweep** - a gold sheen glides across the open thread's row every few seconds
 - **Top-row tools** - templates, polish, schedule, history and batch live above the input; the bottom row breathes
+- **Thoughts stay open** - reasoning blocks arrive expanded and stay on screen after the turn ends, so reading them never needs a click
+- **Auto-follow** - a long-running turn glides back to the latest after two idle minutes up-thread
 
 ## Architecture
 
@@ -156,6 +158,7 @@ apps/web         same UI against a remote daemon
 - [x] Ten composer speedups, file menu, multicolor chrome, skills strip, lasting fixes (`v3.3.0`)
 - [x] Send pinning, shine sweep, top-row tools, open skills (`v3.3.1`)
 - [x] Idle auto-follow (`v3.3.2`)
+- [x] Thoughts stay open, GPL-3.0 licence, tests in CI (`v3.3.3`)
 - [ ] Post-v1: mobile relay to steer running sessions from a phone
 
 ## Install

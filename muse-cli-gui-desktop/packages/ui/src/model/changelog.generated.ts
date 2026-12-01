@@ -9,6 +9,10 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: readonly ChangelogEntry[] = [
   {
+    "version": "3.3.3",
+    "body": "### Changed\n\n- **Thoughts stay open.** Reasoning blocks arrive expanded, and they stay on screen when a turn ends instead of folding away with the tool calls. The work log still folds on one click, and a turn that is nothing but thoughts gets no header at all.\n- **GPL-3.0.** MuseCodeIcon is now licensed under the GNU General Public License v3, copyright Don PELY. Third-party notices are unchanged.\n\n### Fixed\n\n- **Exports in remote projects.** Exporting a thread in an SSH project now says it is not available there, instead of failing as a generic server error.\n- **A port already in use.** Starting MuseCodeIcon when its port is taken now names the port and how to change it, instead of dying silently.\n- **Quieter shutdown.** A sign-in still running when the app closes is stopped with it rather than left behind."
+  },
+  {
     "version": "3.3.2",
     "body": "### Added\n\n- **Idle auto-follow.** While a turn runs and you sit up-thread without input for two minutes, the view glides back to the latest on its own. Any scroll by hand postpones it."
   },
