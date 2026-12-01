@@ -4,7 +4,7 @@
 
 # MuseCodeIcon by Don PELY
 
-**MuseCodeIcon by Don PELY** — free, MIT-licensed desktop app (Windows, macOS, Linux) for Meta's Muse Code CLI.
+**MuseCodeIcon by Don PELY** — free, GPL-3.0-licensed desktop app (Windows, macOS, Linux) for Meta's Muse Code CLI.
 **Gold on black, on every platform.**
 
 > **Unofficial community project — not made, endorsed, or supported by Meta. Not affiliated with Meta.**
@@ -17,7 +17,7 @@
 
 You need the `muse` CLI installed and signed in (`muse login`) on a Muse Code plan or pay-as-you-go billing. 
 
-[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
+[![License: GPL-3.0](https://img.shields.io/badge/License-GPL--3.0-blue.svg)](LICENSE)
 [![Tauri](https://img.shields.io/badge/desktop-Tauri%202-FFC131.svg)](https://tauri.app)
 [![Web](https://img.shields.io/badge/web-shared%20React%20UI-61DAFB.svg)](#architecture)
 [![Muse Code](https://img.shields.io/badge/powered_by-Muse%20Code%20CLI%20(MSP)-0668E1.svg)](https://developer.meta.com/ai/products/muse-code)
@@ -260,5 +260,5 @@ Not a code change? [Discussions](https://github.com/yourbossdonpely/musecodeicon
 
 ## License
 
-[MIT](LICENSE) © 2026 Harjot Singh Rana and contributors.
+[GNU General Public License v3](LICENSE) © 2026 Don PELY. Based in part on Helicon (MIT) — see the third-party notices in [LICENSE](LICENSE).
 

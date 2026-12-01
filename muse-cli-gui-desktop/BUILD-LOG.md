@@ -18,7 +18,8 @@ reproduce it.
 ## Step 1 — What was copied from Helicon (MIT)
 
 Upstream: https://github.com/HarjjotSinghh/helicon (MIT). The fork's `LICENSE`
-now names Don PELY and contributors as the copyright holder.
+now names Don PELY as the copyright holder, under the GNU General Public
+License v3; the Helicon MIT notice itself is retained in it.
 
 This folder (`muse-cli-gui-desktop/`) contains only the desktop pieces,
 extracted with `git archive`:
@@ -534,6 +535,32 @@ Ported from the bridge GUI (`gui/`, `muse-bridge.js`) into the desktop app, adap
 
 - **Verify** (fix `5a6a5b1`, `controller.ts` + `Composer.tsx`): the mid-flight regression test fails on the pre-fix tree for exactly the reported reason (`the send stays where it began: 's2' !== 's1'` — `deliver()` falls back to the live route when the skill path passes no pin) and passes on `v3.3.1`; whole UI suite 529/529 on the release tree. Run in throwaway git worktrees with identical `node_modules`, byte-identical test file both sides.
 - **Caveats found while verifying.** The new-thread test passes on both trees (baseline binds synchronously before any await, and the fixture's only project is `/work/app`), so only the mid-flight test counts as regression evidence. A failing test also never reaches `stop()`, leaving controller timers alive so `node --test` never exits — the baseline run had to be killed after its TAP showed all tests done; pristine baseline exits 171/171 clean.
+
+#### License: GPL-3.0, copyright Don PELY
+
+- **License** (both `LICENSE` files, both READMEs, all eight `package.json`
+  manifests, `Cargo.toml`): MuseCodeIcon is now licensed under the GNU
+  General Public License v3 (`GPL-3.0-only`), copyright (C) 2026 Don PELY,
+  replacing the MIT License. Both `LICENSE` copies are the full verbatim GPL
+  text with a Don PELY header and identical content. The Helicon MIT notice
+  and the other third-party MIT attributions (Meta SDK, Beautiful UI, beUI,
+  Rare UI, T3 Code, Tailwind) are retained — MIT requires its notice to travel
+  with that code, and those portions keep their own license. Manifests
+  previously declared no license field at all.
+- Tests: none — license text and metadata; all `package.json` re-validated as
+  JSON and `Cargo.toml` parses (`cargo metadata`).
+
+#### Thoughts come out open, and stay visible after the turn
+
+- **UI** (`items.tsx` `ReasoningRow`, `Transcript.tsx` `TurnBlock`): thought
+  blocks now start expanded (`defaultOpen`) instead of waiting for a click,
+  and reasoning entries are exempt from the finished-turn work-log fold, so
+  thoughts stay on screen in chronological position when a turn ends. Tool
+  calls and commands still fold into the work-log header; a turn with only
+  thoughts gets no header. Individual thoughts remain collapsible by their
+  own chevron. The header summary never counted thoughts, so it is unchanged.
+- Tests: none — render behavior without a DOM harness; `tsc` clean and the UI
+  suite stays 529/529.
 
 ### v3.3.1 — send pinning, shine sweep, top-row tools, open skills
 

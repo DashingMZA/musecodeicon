@@ -6,13 +6,13 @@
 
 **MuseCodeIcon by Don PELY** — desktop app for Meta's Muse Code CLI — gold on black, on Windows, macOS and Linux.
 
-Think **Claude Code desktop** or the **Codex desktop app**, but for **Meta Muse Code**: agentic coding threads, approvals, diffs and usage meters in a fast Tauri window instead of the terminal. Free and open source (MIT).
+Think **Claude Code desktop** or the **Codex desktop app**, but for **Meta Muse Code**: agentic coding threads, approvals, diffs and usage meters in a fast Tauri window instead of the terminal. Free and open source under the GNU General Public License v3.
 
 🏆 **Why MuseCodeIcon:** more features than any other Muse GUI — including Helicon, which hasn't shipped since v0.23.6: **30+ exclusive features** no other Muse GUI has together: scheduled prompts, automatic skill loading (reads your prompt and loads the matching skill for you), MCP manager, review pass, terminal card, edit + rollback, task modes, follow-up chips, read aloud, share links, diagnostics, queue editing, icon colors, handoff, worktrees, symbols, forecasting, review fixes, bulk ops, and more. [Full list](muse-cli-gui-desktop/README.md#idea).
 
 **[→ Read the MuseCodeIcon README](muse-cli-gui-desktop/README.md)**
 
-[![License: MIT](https://img.shields.io/github/license/yourbossdonpely/musecodeicon)](LICENSE)
+[![License: GPL-3.0](https://img.shields.io/badge/License-GPL--3.0-blue.svg)](LICENSE)
 [![Desktop app](https://img.shields.io/badge/desktop-Tauri%202%20%C2%B7%20Windows%20%7C%20macOS%20%7C%20Linux-FFC131)](muse-cli-gui-desktop/README.md)
 [![Also in this repo](https://img.shields.io/badge/also%20in%20this%20repo-portable%20Windows%20bridge%20GUI-6b7280)](#muse-cli-gui--the-bridge-gui-older)
 
@@ -98,7 +98,7 @@ Full docs — features, screenshots, launchers, quick start, OpenCode wiring, de
 
 ## License
 
-MIT — see [LICENSE](LICENSE). Copyright (c) 2026 yourbossdonpely.
+GNU General Public License v3 — see [LICENSE](LICENSE). Copyright (C) 2026 Don PELY.
 
 ## Git
 

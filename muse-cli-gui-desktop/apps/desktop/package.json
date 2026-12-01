@@ -3,6 +3,7 @@
   "private": true,
   "version": "3.3.2",
   "author": "Don PELY",
+  "license": "GPL-3.0-only",
   "description": "MuseCodeIcon desktop shell (Tauri): window plus local server sidecar",
   "scripts": {
     "dev": "tauri dev",

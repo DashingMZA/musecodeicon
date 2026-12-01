@@ -2,6 +2,7 @@
   "name": "@musecodeicon/daemon",
   "version": "3.3.2",
   "author": "Don PELY",
+  "license": "GPL-3.0-only",
   "description": "MuseCodeIcon daemon: MSP host management, session orchestration, local state, WSL routing",
   "main": "dist/src/index.js",
   "types": "dist/src/index.d.ts",
