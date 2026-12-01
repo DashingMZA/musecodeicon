@@ -816,7 +816,104 @@ export function Composer(props: ComposerProps) {
       <label htmlFor={id} className="sr-only">
         {threadTitle ? `Message Muse in ${threadTitle}` : "Message Muse"}
       </label>
-      <TopContextMeter sessionId={props.sessionId} />
+      <TopContextMeter sessionId={props.sessionId}>
+        <TemplatesPicker
+          side="bottom"
+          draft={text}
+          cwd={props.cwd}
+          disabled={props.readOnly}
+          onFill={(filled, stops) => {
+            setText(filled);
+            ref.current?.focus();
+            if (stops.length > 0) {
+              setSnippet({ stops, index: 0, len: filled.length });
+              const first = stops[0]!;
+              requestAnimationFrame(() => {
+                ref.current?.setSelectionRange(first.start, first.end);
+                setCaret(first.end);
+              });
+            } else {
+              setSnippet(null);
+            }
+          }}
+        />
+        <PolishPicker
+          side="bottom"
+          draft={text}
+          disabled={props.readOnly}
+          onApply={(original, mode) => {
+            void (async () => {
+              const polished = await controller.polishDraftText(original, mode);
+              if (!polished || polished === original) {
+                return;
+              }
+              if (textRef.current !== original) {
+                controller.toast("info", "Draft changed", "Polish discarded; what you typed meanwhile stays.");
+                return;
+              }
+              setText(polished);
+              ref.current?.focus();
+              const label = mode === "tighten" ? "Tightened" : mode === "expand" ? "Expanded" : "Tone fixed";
+              controller.toast("success", `Draft polished: ${label.toLowerCase()}`, undefined, {
+                label: "Undo",
+                run: () => setText(original),
+              });
+            })();
+          }}
+        />
+        {props.sessionId ? (
+          <SchedulePicker
+            side="bottom"
+            draft={text}
+            hasFiles={files.length > 0}
+            disabled={props.readOnly}
+            onSchedule={(atMs) => {
+              if (!props.sessionId) {
+                return;
+              }
+              const id = controller.scheduleSend(props.sessionId, text, atMs);
+              if (id) {
+                setText("");
+                setHistIndex(null);
+                setSnippet(null);
+              }
+            }}
+          />
+        ) : null}
+        {props.sessionId ? (
+          <Tip label="Search sent prompts">
+            <IconButton size="md" label="Search sent prompts" onClick={() => setHistoryOpen(true)}>
+              <ClockCounterClockwiseIcon size={15} />
+            </IconButton>
+          </Tip>
+        ) : null}
+        {props.sessionId && !props.readOnly ? (
+          <Tip label="Queue each --- section as its own prompt, in order">
+            <IconButton
+              size="md"
+              label="Queue as batch"
+              disabled={starting || splitBatch(text).length < 2}
+              onClick={() => {
+                const parts = splitBatch(text);
+                if (parts.length < 2) {
+                  return;
+                }
+                stopSpeech();
+                stopDictation();
+                void controller.sendBatch(props.sessionId as string, parts).then((ok) => {
+                  if (ok) {
+                    setText("");
+                    setHistIndex(null);
+                    setSnippet(null);
+                  }
+                });
+              }}
+            >
+              <StackIcon size={15} />
+            </IconButton>
+          </Tip>
+        ) : null}
+      </TopContextMeter>
       {shell ? (
         <div className="flex items-center gap-1.5 px-4 pt-2.5 text-xs text-muted">
           <TerminalWindowIcon size={13} className="shrink-0" />
@@ -978,76 +1075,6 @@ export function Composer(props: ComposerProps) {
         {/* The new-thread composer sits high, so its menus open downward; they still flip when there is no room. */}
         <div className="flex min-w-0 flex-1 items-center gap-0.5 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
           <AttachButton onFiles={(picked) => addFiles(Array.from(picked))} disabled={props.readOnly || files.length >= MAX_FILES} />
-          <TemplatesPicker
-            side={props.variant === "home" ? "bottom" : "top"}
-            draft={text}
-            cwd={props.cwd}
-            disabled={props.readOnly}
-            onFill={(filled, stops) => {
-              setText(filled);
-              ref.current?.focus();
-              if (stops.length > 0) {
-                setSnippet({ stops, index: 0, len: filled.length });
-                const first = stops[0]!;
-                requestAnimationFrame(() => {
-                  ref.current?.setSelectionRange(first.start, first.end);
-                  setCaret(first.end);
-                });
-              } else {
-                setSnippet(null);
-              }
-            }}
-          />
-          <PolishPicker
-            side={props.variant === "home" ? "bottom" : "top"}
-            draft={text}
-            disabled={props.readOnly}
-            onApply={(original, mode) => {
-              void (async () => {
-                const polished = await controller.polishDraftText(original, mode);
-                if (!polished || polished === original) {
-                  return;
-                }
-                if (textRef.current !== original) {
-                  controller.toast("info", "Draft changed", "Polish discarded; what you typed meanwhile stays.");
-                  return;
-                }
-                setText(polished);
-                ref.current?.focus();
-                const label = mode === "tighten" ? "Tightened" : mode === "expand" ? "Expanded" : "Tone fixed";
-                controller.toast("success", `Draft polished: ${label.toLowerCase()}`, undefined, {
-                  label: "Undo",
-                  run: () => setText(original),
-                });
-              })();
-            }}
-          />
-          {props.sessionId ? (
-            <SchedulePicker
-              side={props.variant === "home" ? "bottom" : "top"}
-              draft={text}
-              hasFiles={files.length > 0}
-              disabled={props.readOnly}
-              onSchedule={(atMs) => {
-                if (!props.sessionId) {
-                  return;
-                }
-                const id = controller.scheduleSend(props.sessionId, text, atMs);
-                if (id) {
-                  setText("");
-                  setHistIndex(null);
-                  setSnippet(null);
-                }
-              }}
-            />
-          ) : null}
-          {props.sessionId ? (
-            <Tip label="Search sent prompts">
-              <IconButton size="md" label="Search sent prompts" onClick={() => setHistoryOpen(true)}>
-                <ClockCounterClockwiseIcon size={15} />
-              </IconButton>
-            </Tip>
-          ) : null}
           <TaskModePicker sessionId={props.sessionId} side={props.variant === "home" ? "bottom" : "top"} />
           <ModelPicker sessionId={props.sessionId} side={props.variant === "home" ? "bottom" : "top"} />
           <EffortPicker side={props.variant === "home" ? "bottom" : "top"} />
@@ -1069,32 +1096,6 @@ export function Composer(props: ComposerProps) {
               }}
             >
               <SquareIcon weight="fill" size={11} />
-            </IconButton>
-          </Tip>
-        ) : null}
-        {props.sessionId && !props.readOnly ? (
-          <Tip label="Queue each --- section as its own prompt, in order">
-            <IconButton
-              size="md"
-              label="Queue as batch"
-              disabled={starting || splitBatch(text).length < 2}
-              onClick={() => {
-                const parts = splitBatch(text);
-                if (parts.length < 2) {
-                  return;
-                }
-                stopSpeech();
-                stopDictation();
-                void controller.sendBatch(props.sessionId as string, parts).then((ok) => {
-                  if (ok) {
-                    setText("");
-                    setHistIndex(null);
-                    setSnippet(null);
-                  }
-                });
-              }}
-            >
-              <StackIcon size={15} />
             </IconButton>
           </Tip>
         ) : null}
@@ -1802,10 +1803,11 @@ function AccessPicker(props: { sessionId: string | null; side: PickerSide }) {
 }
 
 /**
- * The context ring on its own row above the input, right-aligned over the send button.
- * Rendered only when the ring itself would show, so threads without usage yet keep no empty row.
+ * The toolbar above the input: draft tools first, the context ring last on the right.
+ * The row always renders now that it carries controls; the ring itself still appears
+ * only once the thread has usage to show.
  */
-function TopContextMeter(props: { sessionId: string | null }) {
+function TopContextMeter(props: { sessionId: string | null; children: ReactNode }) {
   const show = useApp((s) => {
     if (!props.sessionId) {
       return false;
@@ -1814,12 +1816,10 @@ function TopContextMeter(props: { sessionId: string | null }) {
     const usage = fold ? contextUsageOf(fold, s.models) : null;
     return Boolean(usage?.windowTokens);
   });
-  if (!show || !props.sessionId) {
-    return null;
-  }
   return (
-    <div className="flex items-center justify-end px-3 pt-2">
-      <ContextMeter sessionId={props.sessionId} />
+    <div className="flex items-center justify-end gap-0.5 px-3 pt-2">
+      {props.children}
+      {show && props.sessionId ? <ContextMeter sessionId={props.sessionId} /> : null}
     </div>
   );
 }

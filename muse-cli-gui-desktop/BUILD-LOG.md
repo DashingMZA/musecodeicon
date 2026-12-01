@@ -530,6 +530,11 @@ trademarks of Meta, used here only to describe what this client connects to.
 
 ### Unreleased
 
+#### Draft tools move to the composer top row
+
+- **UI** (`Composer.tsx`, `TopContextMeter`): templates, polish, schedule, history search and batch queue move from the crowded bottom row to the top toolbar, ahead of the context ring (still last on the right). Menus open downward up there; no behavior changed.
+- Tests: none — pure layout move, covered by the UI suite staying green.
+
 #### Active-row shine sweep
 
 - **CSS** (`.row-active::after` + `musecodeicon-row-shine` in `theme.css`): a gold sheen sweeps right to left across the open thread's sidebar row every 3 seconds (sweep then rest, loop restarts invisibly off-screen). Static design untouched; honors reduced-motion.
