@@ -66,9 +66,9 @@ Needs [the Tauri prerequisites](https://tauri.app/start/prerequisites/) for your
 Run these for the workspaces you touched. None of them need a Muse login.
 
 ```bash
-npm run test --workspace @musecodeicon/ui       # 369 tests, about 12 s
-npm run test --workspace @musecodeicon/web      # 52 tests, about 9 s
-npm run test --workspace @musecodeicon/server   # 222 tests
+npm run test --workspace @musecodeicon/ui       # 529 tests, about 8 s
+npm run test --workspace @musecodeicon/web      # 69 tests, about 5 s
+npm run test --workspace @musecodeicon/server   # 275 tests (10 known Windows symlink failures, pre-existing)
 npm run test --workspace @musecodeicon/daemon   # 61 tests
 ```
 

@@ -63,7 +63,7 @@ Muse Code today is terminal-only (`muse`, on macOS, Linux and Windows). MuseCode
 - **Goals you can steer** - set, pause, resume, change and clear a `/goal` from the goal panel or the composer
 - **Background work under control** - send a running tool call to the background, stop one, or stop them all; cancel a workflow run, or skip and retry its agents
 - **Reasoning effort that sticks** - applied as the session's own default, which is the level `muse serve` actually uses
-- **Follow-up chips** - every finished reply ends with clickable next steps; fallbacks tune to the thread's task mode
+- **Follow-up chips** - every finished reply ends with clickable next steps that send as-is, each with an edit button; fallbacks tune to the thread's task mode
 - **@file mentions** - type `@` in the composer to attach project files; contents ride along with the prompt
 - **Share links** - copy a localhost-only replay link for any thread from its menu
 - **Read aloud** - speaker button under finished replies, voice + speed in Settings
@@ -71,8 +71,8 @@ Muse Code today is terminal-only (`muse`, on macOS, Linux and Windows). MuseCode
 - **Task modes** - Build, Supervised, Plan, Research or Debug framing per thread, picked in the composer
 - **Delete threads** - confirmed, tombstoned so refresh never resurrects them; refused mid-turn
 - **Right-click menus** - sidebar threads and projects open the same actions as their three-dots menus
-- **Skill folders** - keep any folder of `SKILL.md` skills; `~/.agents/skills` is always scanned; managed from the thread header or Settings
-- **Skill routing** - a plain prompt that reads like a folder skill sends with its instructions automatically (toggleable)
+- **Skill folders** - keep any folder of `SKILL.md` skills; `~/.agents/skills` is always scanned; managed from the thread header, Settings, or the file panel's skills strip
+- **Automatic skill loading** - reads your prompt, finds the matching skill and loads it for you (toggleable); frequency-weighted, silent on stubs
 - **One-click Muse install** - first-run setup installs the CLI via Meta's official installer, no terminal detour
 - **Edit and rollback** - sent messages offer Copy, Edit-and-resend, and Rollback (reopens history through that turn in a new thread)
 - **Command palette actions** - settings/usage pages plus stop, compact, read aloud, share, syntax check, fork, archive, delete for the open thread
@@ -81,20 +81,36 @@ Muse Code today is terminal-only (`muse`, on macOS, Linux and Windows). MuseCode
 - **Starter prompts** - empty threads and fresh projects suggest first prompts that fill the composer
 - **Compact density** - squeezes thread and sidebar rows; Settings Appearance or the palette
 - **Cancellable progress** - long operations show a spinner toast with Cancel past 300ms
-- **Prompt history** - Up/Down in an empty composer recalls sent prompts, terminal-style
+- **Prompt history** - Up/Down in an empty composer recalls sent prompts, terminal-style; the history button searches them all
 - **MCP servers** - add and remove user-scope servers in Settings; new threads pick them up
 - **One-click review** - the files-changed card sends the diff for a review pass
 - **Terminal card** - run shell commands from the thread dock; output stays with the thread
 - **Scheduled prompts** - daily-clock prompts that run themselves in their threads while the app is open
 - **Auto-attached context** - bare `dir/file.ext` paths named in a prompt attach like `@` mentions
-- **Queued message edit + send-now** - click any queued message to revise it, or force it through immediately
-- **File tree icon colors** - gold folders with purpose colors (`.git`, `api`, `server`, `tests`…) and a hue per file type
+- **Queue control** - revise queued messages, force one through, or drag them into a new order
+- **Full-spectrum file tree** - every file type and folder gets its own color; the rest hash stable names to hues
 - **Session handoff** - export any thread to a file, import it on another machine as a new session
 - **Worktree manager** - list, add, remove and prune git worktrees from the project menu
 - **@-symbol mentions** - `@file#name` pins one definition instead of attaching the whole file
 - **Usage forecasting** - every meter projects the cap or the landing percentage
 - **Apply review findings** - review replies grow a button that sends the model to fix them
 - **Bulk thread ops** - tick rows to archive, pin and delete threads together
+- **In-app Windows updates** - signed builds with updater entries, so Windows finally self-updates
+- **Voice dictation** - mic button transcribes speech into the composer, with live interim text
+- **Prompt snippets** - `${1:label}` tab stops, `$1` mirrors and date/time/cwd built-ins in templates
+- **Draft polish** - tighten, expand or fix the tone with one cheap model call, Undo included
+- **Live token estimate** - what the draft roughly costs, before you send it
+- **Quote-to-ask** - select transcript text and question it with one click
+- **Smart paste** - code auto-fences with language detection, URLs become links, lone links unfurl titles
+- **Batch composer** - split a draft on `---` lines and fire each part into the queue in order
+- **Persistent drafts** - text and attachments survive restarts
+- **Scheduled send** - hold a prompt for later with countdown and cancel
+- **Thread warmup** - the newest threads preload after boot, so opening one is instant
+- **File tree menu** - right-click files and folders: open, copy paths, @mention, reveal in Explorer
+- **Multicolor transcript** - every tool icon, list number, footer stat, header and plan mark in its own hue
+- **Send pinning** - switching threads mid-send never retargets the message
+- **Shine sweep** - a gold sheen glides across the open thread's row every few seconds
+- **Top-row tools** - templates, polish, schedule, history and batch live above the input; the bottom row breathes
 
 ## Architecture
 
@@ -138,6 +154,7 @@ apps/web         same UI against a remote daemon
 - [x] Bright current-thread row, release health-check fix (`v3.2.2`)
 - [x] Queue reorder, full-spectrum icons, split chips, status colors (`v3.2.3`)
 - [x] Ten composer speedups, file menu, multicolor chrome, skills strip, lasting fixes (`v3.3.0`)
+- [x] Send pinning, shine sweep, top-row tools, open skills strip (`v3.3.1`)
 - [ ] Post-v1: mobile relay to steer running sessions from a phone
 
 ## Install
