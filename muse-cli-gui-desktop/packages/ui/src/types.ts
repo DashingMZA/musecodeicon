@@ -394,10 +394,22 @@ export interface SkillEntry {
   argumentHint?: string | null;
 }
 
+/** How much of the local skill folders a listing actually read, so a capped count never passes for a total. */
+export interface SkillFolderScan {
+  /** Folder skills read, before duplicate names were dropped. */
+  scanned: number;
+  /** Subfolders the scanned folders hold. */
+  total: number;
+  /** True when a folder hit the scan cap and the rest of it was never read. */
+  truncated: boolean;
+}
+
 /** The skills for one workspace; `error` says why the list is empty when loading failed. */
 export interface SkillCatalog {
   skills: SkillEntry[];
   error: string | null;
+  /** What the local folders contributed; absent from a server that predates the count. */
+  folders?: SkillFolderScan | null;
 }
 
 /** Kept skill folders plus what the shared agents folder holds. */
@@ -406,6 +418,9 @@ export interface SkillFoldersView {
   agentsDir: string;
   agentsFound: boolean;
   agentsCount: number;
+  /** Subfolders the shared folder holds, and whether the scan stopped at its cap before reading them all. */
+  agentsTotal?: number;
+  agentsTruncated?: boolean;
 }
 
 /** One MCP server from the user's own settings, as `muse mcp list` reports it. */

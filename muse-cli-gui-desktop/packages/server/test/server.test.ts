@@ -3192,7 +3192,11 @@ describe("skill folders", () => {
   it("scans folders for skills, skipping hidden and empty ones", async () => {
     const { scanSkillFolder } = await import("../src/skills.js");
     const { root } = await skillTree();
-    const found = await scanSkillFolder(root);
+    const scan = await scanSkillFolder(root);
+    const found = scan.skills;
+    // Three visible subfolders; the hidden one is not counted at all.
+    assert.equal(scan.entries, 3);
+    assert.equal(scan.truncated, false);
     assert.deepEqual(
       found.map((s) => [s.id, s.name, s.description, s.shortDescription]),
       [
@@ -3200,7 +3204,17 @@ describe("skill folders", () => {
         ["folder:beta", "beta", "Beta does the thing.", "Beta does the thing."],
       ],
     );
-    assert.deepEqual(await scanSkillFolder(`${root}-missing`), []);
+    assert.deepEqual(await scanSkillFolder(`${root}-missing`), { skills: [], entries: 0, truncated: false });
+  });
+
+  it("says when the cap stopped it short instead of reporting a short count as the total", async () => {
+    const { scanSkillFolder } = await import("../src/skills.js");
+    const { root } = await skillTree();
+    // Three folders, room for one: the count is 1, but the folder is not 1 skill deep.
+    const scan = await scanSkillFolder(root, 1);
+    assert.equal(scan.skills.length, 1);
+    assert.equal(scan.entries, 3);
+    assert.equal(scan.truncated, true);
   });
 
   it("keeps skill folders, lists their skills, and serves their bodies", async () => {
@@ -3243,6 +3257,9 @@ describe("skill folders", () => {
     const view = await get(base, "/api/skills/folders");
     assert.equal(view.agentsFound, true);
     assert.equal(view.agentsCount, 1);
+    // One skill in one folder: the count is the total, and nothing was cut off.
+    assert.equal(view.agentsTotal, 1);
+    assert.equal(view.agentsTruncated, false);
     const catalog = await get(base, "/api/slash?cwd=/work/proj");
     assert.deepEqual(catalog.skills.map((s: { id: string }) => s.id), ["folder:gamma"]);
   });

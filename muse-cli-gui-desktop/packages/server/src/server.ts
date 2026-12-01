@@ -792,12 +792,24 @@ export function mergeSessionSkills(rows: readonly SessionSkill[], cli: readonly 
   });
 }
 
+/** How much of the scanned folders was actually read, so a capped count never passes for the total. */
+interface SkillFolderScan {
+  /** Folder skills read, before names were deduplicated. */
+  scanned: number;
+  /** Visible subfolders the scanned folders hold. */
+  total: number;
+  /** True when a folder hit the cap and the rest of it was never read. */
+  truncated: boolean;
+}
+
 /** One workspace's skills. Where each SKILL.md lives stays on the server; the browser only names skills by id. */
 interface SkillListing {
   at: number;
   skills: SkillView[];
   paths: Map<string, string>;
   error: string | null;
+  /** What the local skill folders contributed, including anything the cap left unread. */
+  folders: SkillFolderScan;
 }
 
 /** Parses `muse skills list --json`, leaving out skills switched off. Null when the output is not that JSON. */
@@ -1627,7 +1639,7 @@ export class MuseCodeIconServer {
     }
     if (method === "GET" && path === "/api/slash") {
       const listing = await this.listSkills(normalizeCwd(url.searchParams.get("cwd") ?? ""), url.searchParams.get("sessionId"));
-      this.json(res, 200, { skills: listing.skills, error: listing.error });
+      this.json(res, 200, { skills: listing.skills, error: listing.error, folders: listing.folders });
       return true;
     }
     if (method === "GET" && path === "/api/slash/skill") {
@@ -2927,20 +2939,40 @@ export class MuseCodeIconServer {
   }
 
   /** The skills settings page's data: kept folders plus what the shared agents folder holds. */
-  private async skillFoldersView(): Promise<{ folders: string[]; agentsDir: string; agentsFound: boolean; agentsCount: number }> {
+  private async skillFoldersView(): Promise<{
+    folders: string[];
+    agentsDir: string;
+    agentsFound: boolean;
+    agentsCount: number;
+    agentsTotal: number;
+    agentsTruncated: boolean;
+  }> {
     const home = this.options.home ?? homedir();
     const agentsDir = join(home, ".agents", "skills");
-    const found = await scanSkillFolder(agentsDir);
-    const exists = found.length > 0 || (await stat(agentsDir).then((info) => info.isDirectory()).catch(() => false));
-    return { folders: this.store.getSkillFolders(), agentsDir, agentsFound: exists, agentsCount: found.length };
+    const scan = await scanSkillFolder(agentsDir);
+    const exists = scan.skills.length > 0 || (await stat(agentsDir).then((info) => info.isDirectory()).catch(() => false));
+    return {
+      folders: this.store.getSkillFolders(),
+      agentsDir,
+      agentsFound: exists,
+      agentsCount: scan.skills.length,
+      // A folder holding far more skills than the cap allows must say so, or 1,000 reads as everything.
+      agentsTotal: scan.entries,
+      agentsTruncated: scan.truncated,
+    };
   }
 
   /** Skills from scanned folders, as views. Muse's own listing wins a name clash, so `/skill` stays unambiguous. */
-  private async listFolderSkills(known: Set<string>): Promise<{ skills: SkillView[]; paths: Map<string, string> }> {
+  private async listFolderSkills(known: Set<string>): Promise<{ skills: SkillView[]; paths: Map<string, string>; scan: SkillFolderScan }> {
     const skills: SkillView[] = [];
     const paths = new Map<string, string>();
+    const scan: SkillFolderScan = { scanned: 0, total: 0, truncated: false };
     for (const dir of this.skillScanDirs()) {
-      for (const found of await scanSkillFolder(dir)) {
+      const scanned = await scanSkillFolder(dir);
+      scan.total += scanned.entries;
+      scan.truncated = scan.truncated || scanned.truncated;
+      scan.scanned += scanned.skills.length;
+      for (const found of scanned.skills) {
         if (known.has(found.name.toLowerCase()) || paths.has(found.id)) {
           continue;
         }
@@ -2958,7 +2990,7 @@ export class MuseCodeIconServer {
         paths.set(found.id, found.path);
       }
     }
-    return { skills, paths };
+    return { skills, paths, scan };
   }
 
   private async listCliSkills(cwd: string): Promise<SkillListing> {
@@ -2968,13 +3000,14 @@ export class MuseCodeIconServer {
       return cached;
     }
     // Folder skills live on this machine and expand client-side, so SSH projects get them too.
-    const folders = await this.listFolderSkills(new Set());
+    const folderScan = await this.listFolderSkills(new Set());
     if (isSshCwd(cwd)) {
       const listing: SkillListing = {
         at: Date.now(),
-        skills: folders.skills,
-        paths: folders.paths,
-        error: folders.skills.length === 0 ? "Skills are not listed for SSH projects in this version." : null,
+        skills: folderScan.skills,
+        paths: folderScan.paths,
+        error: folderScan.skills.length === 0 ? "Skills are not listed for SSH projects in this version." : null,
+        folders: folderScan.scan,
       };
       this.skillCache.set(key, listing);
       return listing;
@@ -2991,10 +3024,11 @@ export class MuseCodeIconServer {
     if (!parsed) {
       const listing: SkillListing = {
         at: Date.now(),
-        skills: folders.skills,
-        paths: folders.paths,
+        skills: folderScan.skills,
+        paths: folderScan.paths,
+        folders: folderScan.scan,
         error:
-          folders.skills.length > 0
+          folderScan.skills.length > 0
             ? null
             : result.exitCode === 0
               ? "Muse listed its skills in a form MuseCodeIcon does not understand."
@@ -3004,7 +3038,7 @@ export class MuseCodeIconServer {
       return listing;
     }
     const known = new Set(parsed.skills.map((skill) => skill.name.toLowerCase()));
-    const extra = folders.skills.filter((skill) => {
+    const extra = folderScan.skills.filter((skill) => {
       if (known.has(skill.name.toLowerCase())) {
         return false;
       }
@@ -3013,7 +3047,7 @@ export class MuseCodeIconServer {
     });
     const paths = new Map(parsed.paths);
     for (const skill of extra) {
-      const path = folders.paths.get(skill.id);
+      const path = folderScan.paths.get(skill.id);
       if (path) {
         paths.set(skill.id, path);
       }
@@ -3023,6 +3057,7 @@ export class MuseCodeIconServer {
       skills: [...parsed.skills, ...extra],
       paths,
       error: null,
+      folders: folderScan.scan,
     };
     this.skillCache.set(key, listing);
     return listing;

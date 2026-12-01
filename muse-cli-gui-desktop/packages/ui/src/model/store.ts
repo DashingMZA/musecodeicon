@@ -329,6 +329,8 @@ export type AccountLoginState =
 export interface SkillsState {
   status: "loading" | "ready" | "error";
   skills: SkillEntry[];
+  /** How much of the local skill folders was read, so the count can say when it is capped. */
+  folders?: import("../types.js").SkillFolderScan | null;
   error: string | null;
   /** When the last load finished, in platform time. */
   loadedAt: number;

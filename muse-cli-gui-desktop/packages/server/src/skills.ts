@@ -55,25 +55,38 @@ function firstSentence(text: string): string | null {
 /** Most skills any one folder contributes; keeps listings, menus and routing bounded. */
 export const MAX_FOLDER_SKILLS = 1000;
 
+/** What one folder scan found, and how much of the folder it had to leave unread. */
+export interface SkillScan {
+  skills: FolderSkill[];
+  /** Direct, non-hidden subfolders the folder holds, whatever they turned out to contain. */
+  entries: number;
+  /** True when the cap stopped the scan before the folder ran out, so the count is not the total. */
+  truncated: boolean;
+}
+
 /**
  * Reads one skill folder: every direct subfolder with a SKILL.md becomes a skill, named by its
  * frontmatter (`name`, else the folder name) and described by it (`description`, else the body's
  * first line). Unreadable folders and skill files are skipped, never fatal.
+ *
+ * The cap keeps a folder of tens of thousands of skills from stalling every listing, so the scan
+ * reports what it read and whether it stopped early rather than leaving a short count to look exact.
+ * `limit` exists so tests can exercise truncation without building a thousand folders.
  */
-export async function scanSkillFolder(dir: string): Promise<FolderSkill[]> {
+export async function scanSkillFolder(dir: string, limit: number = MAX_FOLDER_SKILLS): Promise<SkillScan> {
   let entries: string[];
   try {
     entries = await readdir(dir);
   } catch {
-    return [];
+    return { skills: [], entries: 0, truncated: false };
   }
+  const visible = entries.filter((entry) => !entry.startsWith("."));
   const found: FolderSkill[] = [];
-  for (const entry of entries.sort()) {
-    if (found.length >= MAX_FOLDER_SKILLS) {
+  let truncated = false;
+  for (const entry of visible.sort()) {
+    if (found.length >= limit) {
+      truncated = true;
       break;
-    }
-    if (entry.startsWith(".")) {
-      continue;
     }
     const file = join(dir, entry, "SKILL.md");
     let info = null;
@@ -103,5 +116,5 @@ export async function scanSkillFolder(dir: string): Promise<FolderSkill[]> {
       path: file,
     });
   }
-  return found;
+  return { skills: found, entries: visible.length, truncated };
 }

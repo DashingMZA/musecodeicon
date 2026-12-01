@@ -659,6 +659,33 @@ interpolation, because a computed `text-${hue}-600` is invisible to Tailwind's s
 - Tests: 529/529 UI suite after `npm run build`; no new tests — the change is presentational and the tone map
   is the already-tested one.
 
+### The skills count says what it actually read
+
+- **The lie.** `scanSkillFolder` stopped at `MAX_FOLDER_SKILLS = 1000` in alphabetical order and returned
+  only the array, so nothing above it knew the folder continued. A folder of 45,968 skills reported itself as
+  "968 skills": 1,000 read, minus 32 whose frontmatter `name` was already taken, printed as if it were the
+  total. Everything from `aeonfun-self-improve` to the end of the alphabet was invisible with no sign of it.
+- **Server** (`skills.ts`): the scan now returns `SkillScan { skills, entries, truncated }` — how many folders
+  the directory actually holds, and whether the cap stopped it early. `limit` became a parameter (defaulting
+  to the same 1,000) so the behaviour is testable without building a thousand folders. `scanSkillFolder`
+  callers in `server.ts` aggregate that into a `SkillFolderScan { scanned, total, truncated }`, carried on
+  every `SkillListing` and exposed as `agentsTotal` / `agentsTruncated` on the folders view.
+- **A route that dropped it.** `/api/slash` rebuilt its response as `{ skills, error }`, which would have
+  discarded the new field before the browser ever saw it; it now passes `folders` through.
+- **UI** (`SkillsPanel.tsx`, `FilesPanel.tsx`): the settings row reads `1,000 of 45,968 scanned` with a warning
+  line underneath ("Only the first 1,000 folders are read. 44,968 more were not scanned."), instead of
+  "1000 skills". The file panel's skills badge reads `968/45,968`, with the exact split in its tooltip — the
+  968 is the deduplicated list length, the 45,968 is what is on disk. Both fall back to the old plain count
+  when the server reports no scan (an older server, or a demo fixture).
+- **Verification:** `scanSkillFolder` run against the real `~/.agents/skills` through the built module returns
+  `{ read: 1000, entries: 45968, truncated: true, unread: 44968 }`. Server tests 265 pass, 10 fail (the same
+  Windows `EPERM` symlink cases as before this change), 1 skip; the new case `says when the cap stopped it
+  short` passes, as do the extended assertions that a one-skill folder reports total 1 and untruncated. UI
+  529/529.
+- **Still capped.** This makes the number honest; it does not make the other 44,968 skills usable. Reading
+  them all on every listing is what the cap exists to prevent, so lifting it needs a cached index, which is a
+  separate change.
+
 ### The window remembers where it was
 
 - **Desktop shell** (new `apps/desktop/src-tauri/src/window_state.rs`, wired in `main.rs`): the window's size,

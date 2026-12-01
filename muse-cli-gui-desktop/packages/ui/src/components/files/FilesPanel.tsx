@@ -158,7 +158,17 @@ function FileSkills(props: { sessionId: string; cwd: string }) {
         <PuzzlePieceIcon size={14} className="shrink-0 text-violet-600 dark:text-violet-400" />
         <span className="font-medium text-fg">Skills</span>
         {count !== null ? (
-          <span className="shrink-0 rounded bg-active px-1 py-px text-2xs font-medium text-muted tabular-nums">{count}</span>
+          // "968 of 45,968", not "968": the scan is capped, so the badge carries the real total.
+          <span
+            className="shrink-0 rounded bg-active px-1 py-px text-2xs font-medium tabular-nums text-muted"
+            title={
+              catalog?.folders?.truncated
+                ? `${count} skills shown from ${catalog.folders.scanned.toLocaleString()} of ${catalog.folders.total.toLocaleString()} folders read`
+                : undefined
+            }
+          >
+            {catalog?.folders?.truncated ? `${count}/${catalog.folders.total.toLocaleString()}` : count}
+          </span>
         ) : null}
         <span className="flex-1" />
         <CaretRightIcon size={12} className={cn("shrink-0 text-subtle transition-transform duration-150", open && "rotate-90")} />

@@ -3235,6 +3235,7 @@ export class MuseCodeIconController {
       this.setSkills(cwd, {
         status: catalog.error ? "error" : "ready",
         skills: catalog.skills,
+        folders: catalog.folders ?? null,
         error: catalog.error,
         loadedAt: this.platform.now(),
       });

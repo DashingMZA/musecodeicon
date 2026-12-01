@@ -60,10 +60,21 @@ export function SkillFolderRows() {
         <span className="min-w-0 flex-1 truncate font-mono text-[11.5px] text-muted" title={folders.agentsDir}>
           {folders.agentsDir}
         </span>
-        <span className="shrink-0 text-2xs text-subtle">
-          {folders.agentsFound ? `${folders.agentsCount} skill${folders.agentsCount === 1 ? "" : "s"}` : "not found"}
+        {/* A capped scan must say so here; a bare "1,000 skills" reads as the whole folder. */}
+        <span className="shrink-0 tabular-nums text-2xs text-subtle">
+          {!folders.agentsFound
+            ? "not found"
+            : folders.agentsTruncated
+              ? `${folders.agentsCount.toLocaleString()} of ${(folders.agentsTotal ?? 0).toLocaleString()} scanned`
+              : `${folders.agentsCount} skill${folders.agentsCount === 1 ? "" : "s"}`}
         </span>
       </div>
+      {folders.agentsTruncated ? (
+        <p className="pl-5 text-2xs text-warn-text">
+          Only the first {folders.agentsCount.toLocaleString()} folders are read.{" "}
+          {Math.max(0, (folders.agentsTotal ?? 0) - folders.agentsCount).toLocaleString()} more were not scanned.
+        </p>
+      ) : null}
       {folders.folders.map((folder) => (
         <div key={folder} className="group flex items-center gap-2 text-xs">
           <PuzzlePieceIcon size={13} className={cn("shrink-0", seedTone(folder))} />

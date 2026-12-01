@@ -283,9 +283,11 @@ class FakeClient implements MuseCodeIconClient {
     this.actions.push(`side:${sessionId}`);
     return { ...SESSION, sessionId: "s3", title: "Probe (side chat)", sideOf: sessionId };
   }
+  /** What the server reported about the local skill folders, when a test sets it. */
+  skillScan: import("../src/types.js").SkillFolderScan | null = null;
   async listSkills(_cwd: string, sessionId?: string) {
     this.skillSessions.push(sessionId);
-    return { skills: this.skills, error: null };
+    return this.skillScan ? { skills: this.skills, error: null, folders: this.skillScan } : { skills: this.skills, error: null };
   }
   async skillBody(_cwd: string, skillId: string) {
     if (this.skillBodyError) {
@@ -2093,8 +2095,11 @@ describe("MuseCodeIconController", () => {
       { id: "user:secret", name: "secret", displayName: "secret", description: "By hand.", shortDescription: null, scope: "user", activation: "user-invocable-only" },
     ];
     const { controller, stop } = await started(client);
+    client.skillScan = { scanned: 1000, total: 45968, truncated: true };
     await controller.loadSkills("/work/app");
     assert.equal(controller.store.get().skills["/work/app"]?.status, "ready");
+    // The scan's reach has to reach the store, or the panel can never say "1,000 of 45,968".
+    assert.deepEqual(controller.store.get().skills["/work/app"]?.folders, { scanned: 1000, total: 45968, truncated: true });
 
     assert.equal(await controller.send("/plan tidy the API"), true);
     assert.equal(client.sent.at(-1)?.displayText, "/plan tidy the API", "the transcript shows what was typed");
