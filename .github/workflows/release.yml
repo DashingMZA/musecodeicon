@@ -381,7 +381,10 @@ jobs:
             compgen -G "$pattern" > /dev/null || { echo "::error::Missing release asset: $pattern" >&2; exit 1; }
           done
           shopt -s nullglob
-          sha256sum MuseCodeIcon_* > SHA256SUMS
+          # Matches both spellings: Tauri names the installers with an underscore, but the rpm
+          # `MuseCodeIcon-<version>-1.x86_64.rpm` with a hyphen, so `MuseCodeIcon_*` silently left it out
+          # of every sums file until v3.3.2. Nothing else in this folder starts with the prefix.
+          sha256sum MuseCodeIcon* > SHA256SUMS
           cat SHA256SUMS
           gh release upload "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" SHA256SUMS --clobber
 

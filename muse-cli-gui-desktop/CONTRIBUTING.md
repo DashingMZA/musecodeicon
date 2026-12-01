@@ -77,7 +77,7 @@ Two environment notes from measuring this on Windows, so a red suite does not se
 - Ten `packages/server` file-viewer tests fail with `EPERM` when Node cannot create symlinks (a Developer Mode or elevated shell normally can). Everything else in that suite passes.
 - The `packages/daemon` WSL probe has two tests that assert what is installed on the machine; they disagree with a machine that has the Windows `muse` installed, or a WSL default distro that differs from the one they assume.
 
-There is no test CI in this copy. The only workflow is `.github/workflows/release.yml` at the repository root: it builds the Windows, macOS and Linux installers on a `v*` tag and runs no tests, so run them yourself before you open a PR. For the desktop crate, also run:
+None of those suites runs in CI. The only workflow is `.github/workflows/release.yml` at the repository root: it builds the Windows, macOS and Linux installers on a `v*` tag and launches each bundle it ships to prove it answers its own UI, but it runs no tests, so run the ones for the workspaces you touched before you open a PR. For the desktop crate, also run:
 
 ```bash
 cd apps/desktop/src-tauri && cargo check && cargo test
@@ -90,7 +90,7 @@ For UI changes, check light and dark themes and a narrow window, and add a scree
 - One change per PR, linked to an issue where there is one, with tests where the change has logic in it.
 - Commit subjects are short and plain, and say what changed: `Keep focus in the sidebar after renaming a project`. Add a body only when the "why" isn't obvious.
 - Typo-only PRs, and generated changes the author clearly did not run or read, are closed. Using AI tools is fine; understanding and testing what you submit is on you.
-- No release has been published yet. When the first one is, merged contributors are named by handle in its notes.
+- Releases are cut from `v*` tags; the newest is `v3.3.2`. Merged contributors are named by handle in the release notes.
 
 ## Ground rules
 

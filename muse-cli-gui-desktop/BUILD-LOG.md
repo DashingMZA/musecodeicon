@@ -535,13 +535,6 @@ Ported from the bridge GUI (`gui/`, `muse-bridge.js`) into the desktop app, adap
 - **Verify** (fix `5a6a5b1`, `controller.ts` + `Composer.tsx`): the mid-flight regression test fails on the pre-fix tree for exactly the reported reason (`the send stays where it began: 's2' !== 's1'` — `deliver()` falls back to the live route when the skill path passes no pin) and passes on `v3.3.1`; whole UI suite 529/529 on the release tree. Run in throwaway git worktrees with identical `node_modules`, byte-identical test file both sides.
 - **Caveats found while verifying.** The new-thread test passes on both trees (baseline binds synchronously before any await, and the fixture's only project is `/work/app`), so only the mid-flight test counts as regression evidence. A failing test also never reaches `stop()`, leaving controller timers alive so `node --test` never exits — the baseline run had to be killed after its TAP showed all tests done; pristine baseline exits 171/171 clean.
 
-## Unofficial notice
-
-MuseCodeIcon is an unofficial community project. Not made, endorsed, or
-supported by Meta; not affiliated with Meta. "Muse" and "Muse Code" are
-trademarks of Meta, used here only to describe what this client connects to.
-
-
 ### v3.3.1 — send pinning, shine sweep, top-row tools, open skills
 
 #### Draft tools move to the composer top row
@@ -563,6 +556,8 @@ trademarks of Meta, used here only to describe what this client connects to.
 - **Fix** (send pinning in `controller.ts`, `Composer.tsx`): switching threads mid-send used to retarget the message — the composer awaited mention reads before sending, and delivery re-read the live route after skill awaits. The destination is now pinned synchronously at send entry (thread id, or new-thread cwd) and threaded through slash, shell, skill and plain paths; fallbacks behave exactly as before when nothing is pinned.
 - Tests: 2 new controller cases (mid-flight switch to another thread; home send starting fresh mid-flight).
 
+## Unofficial notice
 
-
-
+MuseCodeIcon is an unofficial community project. Not made, endorsed, or
+supported by Meta; not affiliated with Meta. "Muse" and "Muse Code" are
+trademarks of Meta, used here only to describe what this client connects to.

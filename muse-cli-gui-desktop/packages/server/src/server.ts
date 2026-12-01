@@ -1,9 +1,10 @@
 import { execFile, spawn } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from "node:http";
+import { readFileSync } from "node:fs";
 import { mkdir, readFile, readdir, stat, writeFile } from "node:fs/promises";
 import { homedir } from "node:os";
-import { extname, join, normalize, posix, resolve, sep, win32 } from "node:path";
+import { dirname, extname, join, normalize, posix, resolve, sep, win32 } from "node:path";
 import type { Readable } from "node:stream";
 import { promisify } from "node:util";
 import {
@@ -82,7 +83,48 @@ import {
 } from "./viewTail.js";
 import { AoniaError, createAonia, parseLoginOutput, type Aonia, type Profile } from "@harjjotsinghh/aonia";
 
-export const MUSECODEICON_VERSION = "0.23.6";
+/**
+ * Set by `apps/desktop/scripts/bundle-server.mjs`, which bakes the desktop app's version into the bundle:
+ * an installed app has no package manifest anywhere above its resources folder to read. Undefined
+ * everywhere else, which `typeof` reports without throwing.
+ */
+declare const __MUSECODEICON_VERSION__: string | undefined;
+
+/** True for the manifests that belong to this project, so an unrelated parent one is never mistaken for ours. */
+function isOwnPackage(name: unknown): boolean {
+  return typeof name === "string" && (name.startsWith("musecodeicon") || name.startsWith("@musecodeicon/"));
+}
+
+/**
+ * The version this build reports, never a hand-kept constant: the old one said 0.23.6 while the app shipped
+ * 3.3.x, because a version bump touches the manifests but not a literal in here. The desktop bundle carries
+ * it inlined from `apps/desktop/package.json`; everywhere else it comes from the nearest manifest up the
+ * tree, which covers `dist/src`, a plain `src` run and the test build alike.
+ */
+function buildVersion(): string {
+  if (typeof __MUSECODEICON_VERSION__ === "string" && __MUSECODEICON_VERSION__.trim() !== "") {
+    return __MUSECODEICON_VERSION__.trim();
+  }
+  let dir = __dirname;
+  for (let depth = 0; depth < 6; depth += 1) {
+    try {
+      const manifest = JSON.parse(readFileSync(join(dir, "package.json"), "utf8")) as { name?: unknown; version?: unknown };
+      if (isOwnPackage(manifest.name) && typeof manifest.version === "string" && manifest.version.trim() !== "") {
+        return manifest.version.trim();
+      }
+    } catch {
+      // No manifest here, or not one we can read: keep walking up.
+    }
+    const parent = dirname(dir);
+    if (parent === dir) {
+      break;
+    }
+    dir = parent;
+  }
+  return "0.0.0";
+}
+
+export const MUSECODEICON_VERSION = buildVersion();
 
 export interface HostExit {
   code: number | null;

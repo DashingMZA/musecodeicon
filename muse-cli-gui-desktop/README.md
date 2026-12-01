@@ -156,7 +156,6 @@ apps/web         same UI against a remote daemon
 - [x] Ten composer speedups, file menu, multicolor chrome, skills strip, lasting fixes (`v3.3.0`)
 - [x] Send pinning, shine sweep, top-row tools, open skills (`v3.3.1`)
 - [x] Idle auto-follow (`v3.3.2`)
-- [x] Send pinning, shine sweep, top-row tools, open skills strip (`v3.3.1`)
 - [ ] Post-v1: mobile relay to steer running sessions from a phone
 
 ## Install
