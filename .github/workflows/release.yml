@@ -391,7 +391,8 @@ jobs:
           # which is how the rpm went missing from v3.3.2.
           for pattern in "${installers[@]}"; do
             for file in $pattern; do
-              grep -q "  ${file}$" SHA256SUMS || { echo "::error::SHA256SUMS is missing $file" >&2; exit 1; }
+              # sha256sum writes two spaces before the name on Linux and '*name' in binary mode.
+              grep -qE "[ *]${file//./\\.}$" SHA256SUMS || { echo "::error::SHA256SUMS is missing $file" >&2; exit 1; }
             done
           done
           entries=$(wc -l < SHA256SUMS)
