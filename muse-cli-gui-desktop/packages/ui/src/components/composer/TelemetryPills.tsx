@@ -2,7 +2,9 @@ import { DatabaseIcon, GaugeIcon } from "../ui/icons.js";
 import { Popover } from "radix-ui";
 import { useMemo, useState, type ReactNode } from "react";
 import { useApp } from "../../app/context.js";
+import { seedTone } from "../../model/fileicons.js";
 import { formatDuration, formatExactTokens, formatTokensPerSecond } from "../../model/format.js";
+import { cn } from "../ui/primitives.js";
 import {
   sessionTelemetry,
   timePillLabel,
@@ -166,7 +168,7 @@ function ModelBreakdown(props: { models: TelemetryModelUsage[] }) {
     <div className="flex flex-col gap-1.5 border-t border-line pt-3">
       {props.models.map((model) => (
         <div key={model.modelId} className="flex items-baseline justify-between gap-3 text-xs">
-          <span className="min-w-0 truncate text-fg">{model.name}</span>
+          <span className={cn("min-w-0 truncate", seedTone(model.name))}>{model.name}</span>
           <span className="shrink-0 text-muted tabular-nums">{model.calls === 1 ? "1 call" : `${model.calls} calls`}</span>
           <span className="w-20 shrink-0 text-right text-muted tabular-nums">{formatExactTokens(model.outputTokens)} out</span>
         </div>
@@ -179,7 +181,8 @@ function Row(props: { label: string; value: string }) {
   return (
     <div className="flex items-baseline justify-between gap-3">
       <dt className="text-muted">{props.label}</dt>
-      <dd className="tabular-nums text-fg">{props.value}</dd>
+      {/* Each figure keeps its own colour, so a column of numbers reads as separate facts. */}
+      <dd className={cn("font-medium tabular-nums", seedTone(props.label))}>{props.value}</dd>
     </div>
   );
 }

@@ -378,7 +378,7 @@ export function AttachButton(props: { onFiles: (files: FileList) => void; disabl
       )}
     >
       <span className="sr-only">Attach files</span>
-      <PaperclipIcon size={14} />
+      <PaperclipIcon size={14} className="text-lime-600 dark:text-lime-400" />
       <input
         type="file"
         multiple

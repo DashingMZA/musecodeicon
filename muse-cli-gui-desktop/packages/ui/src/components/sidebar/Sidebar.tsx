@@ -6,6 +6,7 @@ import { shallowEqual, useApp, useController, useNow } from "../../app/context.j
 import { useImeGuard } from "../../app/ime.js";
 import { useOverlayDragProps, useTitlebarOverlay } from "../../app/frame.js";
 import { basename, formatElapsed, relativeTime } from "../../model/format.js";
+import { folderTone, seedTone } from "../../model/fileicons.js";
 import { statusLabel } from "../../model/goal.js";
 import { PlanPill } from "../usage/PlanMeter.js";
 import {
@@ -405,11 +406,11 @@ const ProjectSection = memo(function ProjectSection(props: {
             className={cn("shrink-0 text-subtle transition-transform duration-150 ease-out", !props.collapsed && "rotate-90")}
           />
           {props.collapsed ? (
-            <FolderIcon size={15} className="shrink-0 text-subtle" />
+            <FolderIcon size={15} className={cn("shrink-0", folderTone(project.displayName))} />
           ) : (
-            <FolderOpenIcon size={15} className="shrink-0 text-subtle" />
+            <FolderOpenIcon size={15} className={cn("shrink-0", folderTone(project.displayName))} />
           )}
-          <span className="truncate text-sm font-medium text-fg">{project.displayName}</span>
+          <span className={cn("truncate text-sm font-medium", folderTone(project.displayName))}>{project.displayName}</span>
           {project.pinned ? (
             <>
               <PushPinIcon size={11} className="shrink-0 text-subtle" aria-hidden="true" />
@@ -769,7 +770,8 @@ export const ThreadRow = memo(
                   </span>
                 ) : null}
                 <AccountBadge accountId={session.accountId} />
-                <span className="min-w-0 flex-1 truncate">{session.title}</span>
+                {/* Every thread carries its own colour, so a list of them reads at a glance instead of as one grey block. */}
+                <span className={cn("min-w-0 flex-1 truncate", !props.settled && seedTone(session.title))}>{session.title}</span>
                 {session.pinned ? <PushPinIcon size={11} className="shrink-0 text-subtle" aria-hidden="true" /> : null}
               </span>
               {props.settled ? null : <RowMeta session={session} showProject={props.showProject} />}

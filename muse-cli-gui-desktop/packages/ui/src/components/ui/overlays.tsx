@@ -138,6 +138,8 @@ export function MenuItem(props: {
 export function MenuOption(props: {
   value: string;
   icon?: ReactNode;
+  /** A text-colour class for the option's own name, so a list reads as distinct entries. */
+  tone?: string;
   label: ReactNode;
   description?: ReactNode;
   badge?: ReactNode;
@@ -147,12 +149,15 @@ export function MenuOption(props: {
     <DropdownMenu.RadioItem
       value={props.value}
       disabled={props.disabled}
-      className={cn(ITEM, "items-start py-2")}
+      // The chosen option wears the same gold wash as the active project in the sidebar.
+      className={cn(ITEM, "items-start py-2 data-[state=checked]:bg-accent-text/10")}
     >
-      {props.icon ? <span className="mt-px flex size-4 shrink-0 items-center justify-center text-muted">{props.icon}</span> : null}
+      {props.icon ? (
+        <span className={cn("mt-px flex size-4 shrink-0 items-center justify-center", props.tone ?? "text-muted")}>{props.icon}</span>
+      ) : null}
       <span className="min-w-0 flex-1">
         <span className="flex items-center gap-2">
-          <span className="truncate font-medium">{props.label}</span>
+          <span className={cn("truncate font-medium", props.tone)}>{props.label}</span>
           {props.badge}
         </span>
         {props.description ? (

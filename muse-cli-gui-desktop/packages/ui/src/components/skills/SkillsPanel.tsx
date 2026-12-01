@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { useApp, useController } from "../../app/context.js";
+import { seedTone } from "../../model/fileicons.js";
 import type { SkillEntry } from "../../types.js";
 import { PuzzlePieceIcon, TrashIcon } from "../ui/icons.js";
 import { Button, cn } from "../ui/primitives.js";
@@ -65,7 +66,7 @@ export function SkillFolderRows() {
       </div>
       {folders.folders.map((folder) => (
         <div key={folder} className="group flex items-center gap-2 text-xs">
-          <PuzzlePieceIcon size={13} className="shrink-0 text-subtle" />
+          <PuzzlePieceIcon size={13} className={cn("shrink-0", seedTone(folder))} />
           <span className="min-w-0 flex-1 truncate font-mono text-[11.5px] text-fg" title={folder}>
             {folder}
           </span>
@@ -109,9 +110,9 @@ export function WorkspaceSkills(props: { sessionId: string; cwd: string; onPick:
             type="button"
             onClick={() => pick(skill)}
             title={skill.description || skill.name}
-            className="flex w-full items-center gap-2 rounded-lg px-2 py-1.5 text-left transition-colors hover:bg-hover"
+            className="flex w-full items-center gap-2 rounded-lg px-2 py-1.5 text-left transition-colors hover:bg-accent-text/10 focus-visible:bg-accent-text/10 focus-visible:outline-none"
           >
-            <PuzzlePieceIcon size={13} className="shrink-0 text-subtle" />
+            <PuzzlePieceIcon size={13} className={cn("shrink-0", seedTone(skill.name))} />
             <span className="min-w-0 flex-1">
               <span className="block truncate font-mono text-[11.5px] text-fg">/{skill.name}</span>
               {skill.shortDescription || skill.description ? (
@@ -119,7 +120,7 @@ export function WorkspaceSkills(props: { sessionId: string; cwd: string; onPick:
               ) : null}
             </span>
             {skill.scope === "folder" ? (
-              <span className="shrink-0 rounded bg-active px-1 py-px text-2xs text-muted">folder</span>
+              <span className="shrink-0 rounded bg-accent-text px-1 py-px text-2xs font-semibold text-black">folder</span>
             ) : null}
           </button>
         </li>

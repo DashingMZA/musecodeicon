@@ -616,6 +616,49 @@ Ported from the bridge GUI (`gui/`, `muse-bridge.js`) into the desktop app, adap
 - **Fix** (send pinning in `controller.ts`, `Composer.tsx`): switching threads mid-send used to retarget the message — the composer awaited mention reads before sending, and delivery re-read the live route after skill awaits. The destination is now pinned synchronously at send entry (thread id, or new-thread cwd) and threaded through slash, shell, skill and plain paths; fallbacks behave exactly as before when nothing is pinned.
 - Tests: 2 new controller cases (mid-flight switch to another thread; home send starting fresh mid-flight).
 
+## Unreleased
+
+### A colour per name: the multicolour pass
+
+One rule everywhere: a name gets a tone, and the same name always gets the same tone. `seedTone(seed)`
+(`model/fileicons.ts`) is a thin, lower-cased wrapper over the existing `hashTone`, which returns literal
+Tailwind classes from `HASH_TONES` — seventeen chromatic tones, deliberately not built by string
+interpolation, because a computed `text-${hue}-600` is invisible to Tailwind's scanner and renders grey.
+
+- **Sidebar** (`Sidebar.tsx`): each project's folder icon and its name share one `folderTone(displayName)`
+  colour, so a project reads as a unit instead of a grey row with a grey folder. Each thread title takes
+  `seedTone(title)`, so neighbours differ; settled threads keep their muted grey, since a thread that is
+  done should recede rather than compete with the live one.
+- **Composer top row** (`Composer.tsx`, `attachments.tsx`): the five draft tools and the picker triggers now
+  each own a colour — templates amber, polish fuchsia, schedule cyan, sent-prompt search sky, batch queue
+  violet, task mode orange, model blue, reasoning effort purple, attach lime. The context ring keeps its own
+  pressure scale untouched.
+- **Pickers** (`MenuOption` in `overlays.tsx`): gained an optional `tone`, applied to the option's icon and
+  name. Task modes take `seedTone(mode)`, models take `seedTone(modelId)` — seeded by id, not display name,
+  so two models that share a name still separate, and a tier list reads top-to-bottom as distinct colours.
+  The chosen option now wears `data-[state=checked]:bg-accent-text/10`, the same gold wash as the active
+  sidebar row, which is the "selector should be gold like the sidebar" requirement: one gold, used for
+  every selection in the app.
+- **Skills** (`SkillsPanel.tsx`): each skill's puzzle icon takes `seedTone(skill.name)`, the added-folder
+  rows take `seedTone(folder)`, row hover/focus became the gold wash rather than neutral `bg-hover`, and the
+  `folder` badge is now black on a solid gold chip.
+- **Token readouts** (`TelemetryPills.tsx`): every figure in the timing and usage panels, and every model in
+  the per-model breakdown, is coloured by its own label, so the column of numbers separates into facts
+  instead of one white block.
+- **Verification** (demo server, `npx vite --mode demo` on `127.0.0.1:5199`, colours read from computed
+  styles rather than eyeballed): sidebar project name and folder icon both `oklch(… 84.4)` yellow for
+  `readme-demo`, `oklch(… 211.5)` cyan for `api-server`, `oklch(… 322.2)` fuchsia for `musecodeicon`; six
+  consecutive thread titles measurably distinct (84 / 55.9 / 211 / 211 / 181.9 / 163 hues); the seven
+  composer triggers distinct (amber 84.4, fuchsia 322.2, cyan 211.5, sky 232.7, violet 293.5, orange 55.9,
+  blue 254.6); task modes distinct (violet, cyan, red 13.4, purple 305.5, pink 349.8) with the checked row's
+  background `oklab(0.888 … 90 / 0.1)` — gold at 10% — and a gold check glyph; the two demo models distinct
+  (emerald 151.7 and fuchsia 322.2) with the same gold checked row; the two demo skills distinct (blue 254.6,
+  purple 305.5) and carrying the gold hover class. The gold `Build` selector ring is visible in the screenshot.
+- **Not seen on screen:** the gold `folder` chip and the telemetry panel — the demo's skills live outside a
+  folder and its token pills are off, so those two are code-verified only.
+- Tests: 529/529 UI suite after `npm run build`; no new tests — the change is presentational and the tone map
+  is the already-tested one.
+
 ## Unofficial notice
 
 MuseCodeIcon is an unofficial community project. Not made, endorsed, or

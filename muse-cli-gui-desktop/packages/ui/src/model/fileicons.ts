@@ -356,3 +356,12 @@ export function folderTone(name: string): string {
   }
   return hashTone(lower);
 }
+
+/**
+ * A stable colour for anything that is not a file or a folder: a thread title, a model, a skill,
+ * a task mode. Neighbouring entries land on different tones instead of sharing one, and the same
+ * name keeps its colour across restarts and reloads.
+ */
+export function seedTone(seed: string): string {
+  return hashTone(seed.toLowerCase());
+}
