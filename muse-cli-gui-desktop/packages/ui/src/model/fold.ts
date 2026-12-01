@@ -383,7 +383,6 @@ class Draft {
 }
 
 function upsertItem(draft: Draft, incoming: MspItem): void {
-  const d = draft.fold;
   // Subagent children are never rendered, and a plan that runs subagents produces far more of them than of anything
   // else. Keeping them would grow the fold without ever showing a line of it, and every later event pays for that.
   if (HIDDEN_KINDS.has(incoming.kind)) {
@@ -451,7 +450,6 @@ function matchEcho(draft: Draft, item: MspItem): void {
 }
 
 function appendDelta(draft: Draft, params: Record<string, unknown>): void {
-  const d = draft.fold;
   const id = str(params["itemId"]);
   const delta = typeof params["delta"] === "string" ? params["delta"] : "";
   if (!id || !delta) {

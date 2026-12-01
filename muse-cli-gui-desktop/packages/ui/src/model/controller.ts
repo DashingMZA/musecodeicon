@@ -476,6 +476,9 @@ export class MuseCodeIconController {
         this.platform.cancel(handle);
       }
     }
+    this.flushHandle = null;
+    this.refreshHandle = null;
+    this.saveHandle = null;
     this.staleHandle = null;
     this.loginPollHandle = null;
     this.platform.savePrefs(this.state.prefs);

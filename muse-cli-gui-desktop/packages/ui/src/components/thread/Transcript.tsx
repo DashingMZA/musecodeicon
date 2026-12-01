@@ -189,6 +189,10 @@ export function Transcript(props: { sessionId: string; thread: ThreadState }) {
   }, [requests, scrollToBottom]);
   const atBottom = useRef(isAtBottom);
   atBottom.current = isAtBottom;
+  // The listener effects below must not re-attach whenever the scroll helper's identity changes, and
+  // a callback from the hook can be new each render. Holding it in a ref keeps those effects mounted.
+  const scrollToBottomRef = useRef(scrollToBottom);
+  scrollToBottomRef.current = scrollToBottom;
   // Idle auto-follow: a running turn pulls a quiet reader back to the latest after two minutes
   // up-thread. Only real input counts — wheel, touch and scroll keys — so programmatic scrolls
   // never reset the clock, and any scroll by hand postpones it.
@@ -215,7 +219,7 @@ export function Transcript(props: { sessionId: string; thread: ThreadState }) {
     const timer = window.setInterval(() => {
       if (liveTurnRef.current && !atBottom.current && Date.now() - lastInput.current > 120_000) {
         lastInput.current = Date.now();
-        void scrollToBottom();
+        void scrollToBottomRef.current();
       }
     }, 15_000);
     return () => {
@@ -224,7 +228,7 @@ export function Transcript(props: { sessionId: string; thread: ThreadState }) {
       scroller.removeEventListener("keydown", markKey);
       window.clearInterval(timer);
     };
-  }, [scrollRef, scrollToBottom]);
+  }, [scrollRef]);
   useEffect(() => {
     const element = scrollRef.current;
     if (!element || typeof ResizeObserver === "undefined") {
@@ -234,13 +238,13 @@ export function Transcript(props: { sessionId: string; thread: ThreadState }) {
     const observer = new ResizeObserver(() => {
       const next = element.clientHeight;
       if (next < height && atBottom.current) {
-        void scrollToBottom();
+        void scrollToBottomRef.current();
       }
       height = next;
     });
     observer.observe(element);
     return () => observer.disconnect();
-  }, [scrollRef, scrollToBottom]);
+  }, [scrollRef]);
 
   const empty = turns.length === 0 && echoes.length === 0;
   return (

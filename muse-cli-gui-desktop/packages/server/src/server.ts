@@ -1,4 +1,4 @@
-import { execFile, spawn } from "node:child_process";
+import { spawn } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from "node:http";
 import { readFileSync } from "node:fs";
@@ -6,7 +6,6 @@ import { mkdir, readFile, readdir, stat, writeFile } from "node:fs/promises";
 import { homedir } from "node:os";
 import { dirname, extname, join, normalize, posix, resolve, sep, win32 } from "node:path";
 import type { Readable } from "node:stream";
-import { promisify } from "node:util";
 import {
   MuseCodeIconMspHost,
   MuseCodeIconStore,
@@ -29,7 +28,6 @@ import {
   planServe,
   probeEnvironment,
   museSignedIn,
-  resolveMuseInDistro,
   defaultExec,
   toWslPath,
   toWindowsPath,
@@ -254,7 +252,6 @@ interface ManagedHost {
   startedAt: string;
 }
 
-/** What the server knows about a session's live run, derived from the MSP view stream. */
 /** A session's goal block, kept so the sidebar can show goals in threads the UI has not opened. */
 export interface GoalBlock {
   objective: string;
@@ -401,7 +398,6 @@ function lastLines(text: string): string {
     .join(" ");
 }
 
-/** Runs a command to completion; rejects with the tail of its stderr. */
 /** Output kept from a `!` command MuseCodeIcon runs itself, and how long it may run. */
 const MAX_SHELL_OUTPUT = 64 * 1024;
 const SHELL_TIMEOUT_MS = 2 * 60_000;
@@ -1039,7 +1035,25 @@ export class MuseCodeIconServer {
   }
 
   async listen(): Promise<{ port: number; host: string }> {
-    await new Promise<void>((resolve) => this.server.listen(this.options.port, this.options.host, resolve));
+    await new Promise<void>((resolve, reject) => {
+      // A port already in use emits `error` instead of the callback; without this the process dies
+      // on an unhandled 'error' event rather than saying which port to change.
+      const onError = (error: Error) => {
+        this.server.off("listening", onListening);
+        reject(
+          (error as NodeJS.ErrnoException).code === "EADDRINUSE"
+            ? new Error(`Port ${this.options.port} is already in use. Another MuseCodeIcon or another app holds it; start this one with --port <n>.`)
+            : error,
+        );
+      };
+      const onListening = () => {
+        this.server.off("error", onError);
+        resolve();
+      };
+      this.server.once("error", onError);
+      this.server.once("listening", onListening);
+      this.server.listen(this.options.port, this.options.host);
+    });
     const address = this.server.address();
     const port = typeof address === "object" && address ? address.port : this.options.port;
     // No sweep at startup: which threads are busy in other Muse clients is only known after discovery.
@@ -1067,6 +1081,15 @@ export class MuseCodeIconServer {
     }
     this.tail.stop();
     this.titleQueue.length = 0;
+    // Logins still in flight would otherwise outlive the server that started them.
+    for (const child of [...this.loginChildren.values()]) {
+      try {
+        child.kill();
+      } catch {
+        /* already gone */
+      }
+    }
+    this.loginChildren.clear();
     for (const sink of [...this.sinks]) {
       this.sinks.delete(sink);
     }
@@ -1094,7 +1117,9 @@ export class MuseCodeIconServer {
       try {
         sink(type, data);
       } catch {
-        /* drop broken sinks on next write */
+        // A write that throws means the client is gone: keep it in the set and it throws again on
+        // every later event, so drop it here.
+        this.sinks.delete(sink);
       }
     }
   }
@@ -1459,6 +1484,9 @@ export class MuseCodeIconServer {
       }
       if (markdown.length > 1_000_000) {
         throw new HttpError(400, "That export is too large (1MB cap).");
+      }
+      if (isSshCwd(found.cwd)) {
+        throw new HttpError(400, "Writing an export into a remote folder is not available for SSH projects in this version.");
       }
       const path = await this.writeHandoffFile(found.cwd, found.session.title, markdown);
       this.json(res, 200, { path });
@@ -2850,7 +2878,6 @@ export class MuseCodeIconServer {
     return (await this.environment(false)).musePath;
   }
 
-  /** A workspace's skills as `muse skills list` reports them, kept for a minute. A failure comes back as `error`, never a throw. */
   /**
    * A workspace's skills. With a session that is loaded on a host, Muse's own `skill/list` decides which skills are
    * there, so it stays right as skills are added or switched off; without one, `muse skills list` stands in.
@@ -3839,8 +3866,14 @@ export class MuseCodeIconServer {
         if (current.titleSource !== "placeholder" && !this.titleUpgradePending.has(sessionId)) {
           continue;
         }
-        const host = await this.hostFor("");
-        const page = await host.manager.pageView(sessionId, { direction: "forward", limit: 30 });
+        // Page the host that actually has this session loaded. Asking a host started in the server's own
+        // working directory always threw sessionNotLoaded, so every queued upgrade was a silent no-op.
+        const manager = this.loadedManager(sessionId);
+        if (!manager) {
+          // Nothing has it loaded yet: leave it owed, and the next discovery pass queues it again.
+          continue;
+        }
+        const page = await manager.pageView(sessionId, { direction: "forward", limit: 30 });
         if (this.closed) {
           return;
         }
@@ -4764,21 +4797,3 @@ function firstUserText(events: { method: string; params: Record<string, unknown>
   }
   return null;
 }
-
-export async function resolveMusePath(
-  platform: string,
-  distro: string,
-): Promise<string | null> {
-  if (platform === "win32") {
-    const probe = await probeEnvironment(defaultExec, platform);
-    void distro;
-    return probe.musePath;
-  }
-  const found = await defaultExec("sh", ["-lc", "command -v muse"]);
-  if (found.exitCode !== 0) {
-    return null;
-  }
-  return found.stdout.split("\n").map((l) => l.trim()).find((l) => l.length > 0) ?? null;
-}
-
-export { resolveMuseInDistro };

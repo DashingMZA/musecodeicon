@@ -9,7 +9,6 @@
 const INLINE_DOLLAR = /(?<![\\$])\$(?![\s$])((?:[^$\\\n]|\\.)+?)(?<![\s\\])\$(?![\d$])/g;
 const INLINE_PAREN = /\\\((.+?)\\\)/g;
 const FENCE = /^[ \t>]*(`{3,}|~{3,})(.*)$/;
-const INDENTED_CODE = /^(?: {4}|\t)/;
 
 export interface PreparedMath {
   text: string;

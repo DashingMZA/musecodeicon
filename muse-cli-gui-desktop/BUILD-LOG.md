@@ -562,6 +562,39 @@ Ported from the bridge GUI (`gui/`, `muse-bridge.js`) into the desktop app, adap
 - Tests: none — render behavior without a DOM harness; `tsc` clean and the UI
   suite stays 529/529.
 
+#### Server honesty pass: SSH exports, busy ports, dead title queue
+
+- **Fix** (`server.ts`): `/api/threads/export` now refuses SSH projects with the same 400 its
+  sibling routes give, instead of letting `join("ssh://host/x", ...)` fail as an opaque 500.
+  `listen()` handles the socket's `error` event, so a port already in use reports
+  "Port <n> is already in use" and exits 1 rather than dying on an uncaught exception.
+  `close()` kills any `muse login` child still in flight. `emit()` drops a sink whose write
+  threw, as its comment always claimed, instead of re-throwing on every later event.
+- **Fix** (`drainTitles`): the queued title upgrade asked `hostFor("")` — a host started in the
+  server's own working directory — to page a session it had never loaded, so `pageView` threw
+  `sessionNotLoaded` into a silent catch and every queued upgrade was a no-op. It now pages the
+  manager that actually has the session loaded, and leaves the thread owed when none does, so a
+  later discovery pass retries. The `loadTranscript` path was already working.
+- **Dead code**: dropped unused `execFile` and `promisify` imports, the unreferenced
+  `resolveMusePath` (and the `void distro` it carried) and its `resolveMuseInDistro` re-export,
+  three doc comments that had drifted onto the wrong symbol, an unused `ArrowsInIcon` import, two
+  unused `const d = draft.fold` locals in `fold.ts`, and an unused `INDENTED_CODE` in `math.ts`.
+- **UI** (`Transcript.tsx`, `controller.ts`): both Transcript listener effects read the scroll
+  callback through a ref, so they stop re-attaching whenever its identity changes; `dispose()`
+  now nulls the three timers it cancels, matching the two it already nulled.
+- **Verify**: port conflict reproduced live — a second server on a busy port prints the new
+  message and exits 1. UI 529/529, web 69/69, daemon 61/61, server 264 pass with the same 10
+  known `EPERM` symlink failures as before.
+
+#### CI runs the tests
+
+- **CI** (new `.github/workflows/test.yml`): every workspace suite on push to `main`, on pull
+  requests, and by hand. `npm test` at the workspace root builds each package first, so it covers
+  the TypeScript too. Until now the only workflow was `release.yml`, which runs no tests.
+- **CI** (`release.yml`): the sums step now verifies its own output before publishing — every
+  installer must have a line, the line count must match the file count, and `sha256sum --check`
+  must pass. The rpm omission that reached v3.3.2 would have failed the build here.
+
 ### v3.3.1 — send pinning, shine sweep, top-row tools, open skills
 
 #### Draft tools move to the composer top row
