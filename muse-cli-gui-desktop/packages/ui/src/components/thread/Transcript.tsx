@@ -189,6 +189,42 @@ export function Transcript(props: { sessionId: string; thread: ThreadState }) {
   }, [requests, scrollToBottom]);
   const atBottom = useRef(isAtBottom);
   atBottom.current = isAtBottom;
+  // Idle auto-follow: a running turn pulls a quiet reader back to the latest after two minutes
+  // up-thread. Only real input counts — wheel, touch and scroll keys — so programmatic scrolls
+  // never reset the clock, and any scroll by hand postpones it.
+  const lastInput = useRef(Date.now());
+  const liveTurn = thread.fold.activeTurnId != null;
+  const liveTurnRef = useRef(liveTurn);
+  liveTurnRef.current = liveTurn;
+  useEffect(() => {
+    const scroller = scrollRef.current;
+    if (!scroller) {
+      return;
+    }
+    const mark = () => {
+      lastInput.current = Date.now();
+    };
+    const markKey = (event: globalThis.KeyboardEvent) => {
+      if (["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", " ", "PageUp", "PageDown", "Home", "End"].includes(event.key)) {
+        mark();
+      }
+    };
+    scroller.addEventListener("wheel", mark, { passive: true });
+    scroller.addEventListener("touchmove", mark, { passive: true });
+    scroller.addEventListener("keydown", markKey);
+    const timer = window.setInterval(() => {
+      if (liveTurnRef.current && !atBottom.current && Date.now() - lastInput.current > 120_000) {
+        lastInput.current = Date.now();
+        void scrollToBottom();
+      }
+    }, 15_000);
+    return () => {
+      scroller.removeEventListener("wheel", mark);
+      scroller.removeEventListener("touchmove", mark);
+      scroller.removeEventListener("keydown", markKey);
+      window.clearInterval(timer);
+    };
+  }, [scrollRef, scrollToBottom]);
   useEffect(() => {
     const element = scrollRef.current;
     if (!element || typeof ResizeObserver === "undefined") {
