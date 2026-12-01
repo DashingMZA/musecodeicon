@@ -528,7 +528,7 @@ supported by Meta; not affiliated with Meta. "Muse" and "Muse Code" are
 trademarks of Meta, used here only to describe what this client connects to.
 
 
-### Unreleased
+### v3.3.1 — send pinning, shine sweep, top-row tools, open skills
 
 #### Draft tools move to the composer top row
 
@@ -539,6 +539,10 @@ trademarks of Meta, used here only to describe what this client connects to.
 
 - **CSS** (`.row-active::after` + `musecodeicon-row-shine` in `theme.css`): a gold sheen sweeps right to left across the open thread's sidebar row every 3 seconds (sweep then rest, loop restarts invisibly off-screen). Static design untouched; honors reduced-motion.
 - Tests: none — pure CSS, verified present in the built bundle.
+
+#### Skills strip opens by default
+
+- **UI** (`FileSkills` in `FilesPanel.tsx`): the docked skills section now starts open (collapsible), loading the catalog on mount instead of first expand.
 
 #### Sends land where they started
 

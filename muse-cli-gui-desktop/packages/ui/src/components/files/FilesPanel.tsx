@@ -135,16 +135,17 @@ export function FilesPanel(props: { sessionId: string; cwd: string }) {
 /** Skills docked under the file tree: what this workspace offers, addable without leaving files. */
 function FileSkills(props: { sessionId: string; cwd: string }) {
   const controller = useController();
-  const [open, setOpen] = useState(false);
+  const [open, setOpen] = useState(true);
   const catalog = useApp((s) => s.skills[props.cwd] ?? null);
   const count = catalog && catalog.status === "ready" ? catalog.skills.length : null;
-  const toggle = () => {
-    const next = !open;
-    setOpen(next);
-    if (next) {
+  useEffect(() => {
+    if (open) {
       void controller.loadSkills(props.cwd);
       void controller.loadSkillFolders();
     }
+  }, [open, props.cwd, controller]);
+  const toggle = () => {
+    setOpen(!open);
   };
   return (
     <section aria-label="Skills" className="shrink-0 border-t border-line">

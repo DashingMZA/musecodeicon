@@ -1,7 +1,7 @@
 {
   "name": "musecodeicon-desktop",
   "private": true,
-  "version": "3.3.0",
+  "version": "3.3.1",
   "author": "Don PELY",
   "description": "MuseCodeIcon desktop shell (Tauri): window plus local server sidecar",
   "scripts": {
