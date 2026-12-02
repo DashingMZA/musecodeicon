@@ -97,7 +97,7 @@ export function SkillFolderRows() {
 }
 
 /** A workspace's skills for picking: click one to start typing its /command in the composer. */
-export function WorkspaceSkills(props: { sessionId: string; cwd: string; onPick: () => void }) {
+export function WorkspaceSkills(props: { sessionId: string; cwd: string; onPick: () => void; query?: string }) {
   const controller = useController();
   const catalog = useApp((s) => s.skills[props.cwd] ?? null);
   if (!catalog || catalog.status === "loading") {
@@ -109,13 +109,23 @@ export function WorkspaceSkills(props: { sessionId: string; cwd: string; onPick:
   if (catalog.skills.length === 0) {
     return <p className="px-2 py-1 text-xs text-subtle">No skills here. Add a folder below.</p>;
   }
+  // The name and the description both count: "/rel" should find `release` even when the folder is named
+  // differently, and a word from the description is usually how you remember a skill you never typed.
+  const needle = (props.query ?? "").trim().toLowerCase();
+  const skills =
+    needle === ""
+      ? catalog.skills
+      : catalog.skills.filter((skill) => `${skill.name} ${skill.displayName} ${skill.description}`.toLowerCase().includes(needle));
+  if (skills.length === 0) {
+    return <p className="px-2 py-1 text-xs text-subtle">No skill matches “{needle}”.</p>;
+  }
   const pick = (skill: SkillEntry) => {
     controller.prefillComposer(props.sessionId, `/${skill.name} `);
     props.onPick();
   };
   return (
     <ul className="max-h-64 overflow-y-auto">
-      {catalog.skills.map((skill) => (
+      {skills.map((skill) => (
         <li key={skill.id}>
           <button
             type="button"

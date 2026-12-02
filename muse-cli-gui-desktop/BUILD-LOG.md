@@ -764,6 +764,24 @@ in the colour pass; all fixed here, none of them in the published v3.4.0 build.
   UI build clean and 529/529. **Not run:** the packaged app, so the maximized-on-quit path and the second
   display are still reasoned from the code rather than observed.
 
+### Skill search in the docked skills strip
+
+- **UI** (`FileSkills` in `FilesPanel.tsx`, `WorkspaceSkills` in `SkillsPanel.tsx`): the strip's header gains a
+  search button after the icon, "Skills" and the count. It opens an input in place (focus on open, Escape or
+  the button again closes it and clears the text) rather than a second panel. The header had to stop being one
+  big `<button>` for that: a nested button is invalid, so the toggle now owns the icon, label, count and caret,
+  and the search sits beside it.
+- **What it matches:** name, display name and description, case-insensitively, so "diff" finds `/review`
+  through its description and "rel" finds `/release` through its name. An empty result says which query found
+  nothing. Opening the search expands a collapsed strip first, since filtering a hidden list would look broken.
+- **Scope, stated plainly:** this filters the catalog the app has loaded — today the 968 the capped scan
+  returns. It does not reach the other 44,968, which is the index work that was started and then stopped. The
+  two are independent: the search is useful now, and it will search the whole index once one exists.
+- **Verification:** demo at `127.0.0.1:5199`, driven through the page: the strip renders `Skills 2` + a search
+  button; opening it gives an input labelled "Search skills by name"; "rel" reduced the list to `/release` and
+  "diff" reduced it to `/review` (a description-only match). UI build clean, 529/529. The ThreadView skills
+  menu shares `WorkspaceSkills` and passes no query, so it is unchanged.
+
 ## Unofficial notice
 
 MuseCodeIcon is an unofficial community project. Not made, endorsed, or

@@ -138,6 +138,24 @@ function FileSkills(props: { sessionId: string; cwd: string }) {
   const [open, setOpen] = useState(true);
   const catalog = useApp((s) => s.skills[props.cwd] ?? null);
   const count = catalog && catalog.status === "ready" ? catalog.skills.length : null;
+  const [searching, setSearching] = useState(false);
+  const [query, setQuery] = useState("");
+  const searchRef = useRef<HTMLInputElement>(null);
+  useEffect(() => {
+    if (searching) {
+      searchRef.current?.focus();
+    }
+  }, [searching]);
+  const toggleSearch = () => {
+    const next = !searching;
+    setSearching(next);
+    if (next) {
+      // Searching a collapsed list would find skills and show nothing.
+      setOpen(true);
+    } else {
+      setQuery("");
+    }
+  };
   useEffect(() => {
     if (open) {
       void controller.loadSkills(props.cwd);
@@ -149,14 +167,15 @@ function FileSkills(props: { sessionId: string; cwd: string }) {
   };
   return (
     <section aria-label="Skills" className="shrink-0 border-t border-line">
-      <button
-        type="button"
-        aria-expanded={open}
-        onClick={toggle}
-        className="flex h-9 w-full items-center gap-2 px-2.5 text-left text-sm transition-colors hover:bg-hover"
-      >
-        <PuzzlePieceIcon size={14} className="shrink-0 text-violet-600 dark:text-violet-400" />
-        <span className="font-medium text-fg">Skills</span>
+      <div className="flex h-9 w-full items-center gap-1.5 pr-1.5 pl-2.5">
+        <button
+          type="button"
+          aria-expanded={open}
+          onClick={toggle}
+          className="flex h-full min-w-0 flex-1 items-center gap-2 text-left text-sm transition-colors"
+        >
+          <PuzzlePieceIcon size={14} className="shrink-0 text-violet-600 dark:text-violet-400" />
+          <span className="font-medium text-fg">Skills</span>
         {count !== null ? (
           // "968 of 45,968", not "968": the scan is capped, so the badge carries the real total.
           <span
@@ -170,12 +189,34 @@ function FileSkills(props: { sessionId: string; cwd: string }) {
             {catalog?.folders?.truncated ? `${count}/${catalog.folders.total.toLocaleString()}` : count}
           </span>
         ) : null}
-        <span className="flex-1" />
-        <CaretRightIcon size={12} className={cn("shrink-0 text-subtle transition-transform duration-150", open && "rotate-90")} />
-      </button>
+          <CaretRightIcon size={12} className={cn("ml-auto shrink-0 text-subtle transition-transform duration-150", open && "rotate-90")} />
+        </button>
+        <IconButton label={searching ? "Close skill search" : "Search skills"} aria-expanded={searching} active={searching} onClick={toggleSearch}>
+          {searching ? <XIcon size={13} /> : <MagnifyingGlassIcon size={13} />}
+        </IconButton>
+      </div>
+      {searching ? (
+        <div className="px-2.5 pb-1.5">
+          <input
+            ref={searchRef}
+            type="text"
+            value={query}
+            onChange={(event) => setQuery(event.target.value)}
+            onKeyDown={(event) => {
+              if (event.key === "Escape") {
+                toggleSearch();
+              }
+            }}
+            placeholder="Search skills by name or description"
+            aria-label="Search skills by name"
+            spellCheck={false}
+            className="h-7 w-full rounded-md bg-sunken px-2 text-xs text-fg outline-none placeholder:text-subtle focus-visible:ring-2 focus-visible:ring-accent [color-scheme:light_dark]"
+          />
+        </div>
+      ) : null}
       {open ? (
         <div className="max-h-56 overflow-y-auto px-1.5 pb-2">
-          <WorkspaceSkills sessionId={props.sessionId} cwd={props.cwd} onPick={() => {}} />
+          <WorkspaceSkills sessionId={props.sessionId} cwd={props.cwd} query={query} onPick={() => {}} />
           <div className="flex flex-col gap-1.5 px-2 py-1.5">
             <SkillFolderForm />
             <button
