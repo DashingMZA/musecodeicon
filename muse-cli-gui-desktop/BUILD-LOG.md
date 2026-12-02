@@ -909,6 +909,10 @@ its paging, the index behind that search, and the honest partial-search wording.
 - **Version:** 3.4.2 in all eight manifests, `Cargo.toml`, `Cargo.lock` (the app package line, not the
   `async-lock 3.4.2` dependency that already carried that number) and `tauri.conf.json`; changelog entry
   added; README links and roadmap moved on.
+- **Shipped:** tag `v3.4.2`, run `46788967868` — guard, Windows, Linux, macOS, notes and checksums all green,
+  about 17 minutes. 16 assets again. `latest.json` reports `version: 3.4.2`; the downloaded
+  `MuseCodeIcon_3.4.2_x64-setup.exe` hashes to `caa73521…b437a`, exactly what `SHA256SUMS` carries; the
+  release body opens with "What's new in 3.4.2" and the badge note.
 
 ## Unofficial notice
 
