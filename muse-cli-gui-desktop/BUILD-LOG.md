@@ -1030,6 +1030,23 @@ its paging, the index behind that search, and the honest partial-search wording.
   state machine.
 - **Unreleased.**
 
+## Follow-up chips carry detail, and parse what the model writes
+
+- **Reported:** a `[suggest]` bracket block showed raw mid-reply but its suggestion never became clickable; chips
+  were too short, with no preview of what a click sends.
+- **Cause.** The parser required exact-case `[SUGGEST]...[/SUGGEST]` with a closing tag, so any variant failed
+  both parsing (generic fallback chips instead) and stripping (raw block left standing) — reproduced: lowercase
+  and unclosed blocks parsed to `[]`. Streaming entries rendered raw, and duplicate lines shared one React key.
+- **Fix** (`suggestions.ts`, `Transcript.tsx`): parsing is case-insensitive and reads an unclosed block to its end
+  (a lone tag mention stays prose); streaming replies strip the block as it arrives; read-aloud and copy use the
+  stripped reply; duplicate chips key by label and position.
+- **Richer chips:** each line is now `Short label | full detailed follow-up` — the chip shows the label, hovering
+  previews the full prompt, clicking sends it, the pencil edits it. Plain lines without a pipe send as before.
+  The prompt suffix asks for detailed, thread-specific follow-ups.
+- **Tests:** suggestion suite rewritten to the label/full shape plus lowercase, unclosed, lone-mention, and cap
+  cases; UI 548/548.
+- **Unreleased.**
+
 ## Unofficial notice
 
 MuseCodeIcon is an unofficial community project. Not made, endorsed, or

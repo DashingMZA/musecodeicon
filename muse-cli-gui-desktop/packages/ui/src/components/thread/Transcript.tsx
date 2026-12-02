@@ -542,33 +542,44 @@ function FollowUpChips(props: { turn: TurnView; readOnly: boolean; sessionId: st
   const chips = parsed.length ? parsed : fallbackSuggestions(mode);
   return (
     <div data-testid="suggest-chips" className="flex flex-wrap gap-2 pt-1">
-      {chips.map((suggestion) => (
-        <span
-          key={suggestion}
-          data-testid="suggest-chip"
-          className="inline-flex h-7 shrink-0 items-center overflow-hidden rounded-md bg-raised text-sm font-medium whitespace-nowrap text-fg shadow-btn"
-        >
+      {chips.map((suggestion, index) => {
+        const send = (
           <button
             type="button"
             title="Send this follow-up"
             // Queued like a composer send, but with no mention scope: a chip sends as-is.
-            onClick={() => void controller.queueSend(props.sessionId, suggestion, { cwd: null })}
+            onClick={() => void controller.queueSend(props.sessionId, suggestion.full, { cwd: null })}
             className="flex h-full items-center px-2.5 transition-colors duration-150 ease-out outline-none hover:bg-hover focus-visible:bg-hover active:scale-[0.97]"
           >
-            {suggestion}
+            {suggestion.label}
           </button>
+        );
+        return (
+        <span
+          key={`${suggestion.label}:${index}`}
+          data-testid="suggest-chip"
+          className="inline-flex h-7 shrink-0 items-center overflow-hidden rounded-md bg-raised text-sm font-medium whitespace-nowrap text-fg shadow-btn"
+        >
+          {suggestion.full !== suggestion.label ? (
+            <Tip label={suggestion.full} side="top">
+              {send}
+            </Tip>
+          ) : (
+            send
+          )}
           <span aria-hidden="true" className="h-4 w-px shrink-0 bg-line" />
           <button
             type="button"
             title="Edit this follow-up in the composer"
-            aria-label={`Edit follow-up: ${suggestion}`}
-            onClick={() => controller.prefillComposer(props.sessionId, suggestion)}
+            aria-label={`Edit follow-up: ${suggestion.label}`}
+            onClick={() => controller.prefillComposer(props.sessionId, suggestion.full)}
             className="flex h-full items-center px-1.5 text-accent-text transition-colors duration-150 ease-out outline-none hover:bg-hover hover:text-fg focus-visible:bg-hover focus-visible:text-fg active:scale-[0.97]"
           >
             <NotePencilIcon size={13} />
           </button>
         </span>
-      ))}
+        );
+      })}
     </div>
   );
 }
@@ -606,12 +617,19 @@ function completedTime(turn: TurnView): number | null {
 function Entry(props: { item: MspItem; gate?: Gate; answers: UserInputAnswer[] | null; sessionId?: string }) {
   const { item } = props;
   switch (item.kind) {
-    case "agentMessage":
-      return (item.text ?? "").trim() ? (
+    case "agentMessage": {
+      // Stripped while streaming too, so the follow-up block never shows as raw brackets.
+      const text = stripSuggestions(item.text ?? "");
+      if (!text.trim()) {
+        return null;
+      }
+      const shown = text === (item.text ?? "") ? item : { ...item, text };
+      return (
         <div className="py-1">
-          <AgentText item={item} streaming={item.status === "inProgress"} />
+          <AgentText item={shown} streaming={item.status === "inProgress"} />
         </div>
-      ) : null;
+      );
+    }
     case "reasoning":
       return <ReasoningRow item={item} />;
     case "toolCall":
@@ -875,8 +893,10 @@ function TurnFooter(props: { turn: TurnView; speed: TurnSpeed | null; cost: Turn
         </>
       ) : null}
       <span className="ml-0.5 flex items-center">
-        {props.turn.final ? <SpeakButton text={props.turn.final.text ?? ""} speechKey={props.turn.final.itemId} /> : null}
-        <CopyButton text={props.turn.final?.text ?? ""} label="Copy reply" tone="text-sky-600 dark:text-sky-400" />
+        {props.turn.final ? (
+          <SpeakButton text={stripSuggestions(props.turn.final.text ?? "")} speechKey={props.turn.final.itemId} />
+        ) : null}
+        <CopyButton text={stripSuggestions(props.turn.final?.text ?? "")} label="Copy reply" tone="text-sky-600 dark:text-sky-400" />
       </span>
     </div>
   );
