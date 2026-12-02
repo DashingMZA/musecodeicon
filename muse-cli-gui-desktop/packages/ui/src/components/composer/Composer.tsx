@@ -884,7 +884,7 @@ export function Composer(props: ComposerProps) {
         {props.sessionId ? (
           <Tip label="Search sent prompts">
             <IconButton size="md" label="Search sent prompts" onClick={() => setHistoryOpen(true)}>
-              <ClockCounterClockwiseIcon size={15} className="text-sky-500 dark:text-sky-400" />
+              <ClockCounterClockwiseIcon size={15} className="text-sky-600 dark:text-sky-400" />
             </IconButton>
           </Tip>
         ) : null}
@@ -910,7 +910,7 @@ export function Composer(props: ComposerProps) {
                 });
               }}
             >
-              <StackIcon size={15} className="text-violet-500 dark:text-violet-400" />
+              <StackIcon size={15} className="text-violet-600 dark:text-violet-400" />
             </IconButton>
           </Tip>
         ) : null}
@@ -1208,7 +1208,7 @@ function TaskModePicker(props: { sessionId: string | null; side: PickerSide }) {
     <Menu open={open} onOpenChange={(next) => (next ? controller.setPicker("taskMode") : controller.closePicker("taskMode"))}>
       <MenuTrigger asChild>
         <ToolbarTrigger
-          icon={<WrenchIcon size={13} className="text-orange-500 dark:text-orange-400" />}
+          icon={<WrenchIcon size={13} className="text-orange-600 dark:text-orange-400" />}
           label={
             <>
               <span className="sr-only">Task mode: </span>
@@ -1256,7 +1256,7 @@ function SchedulePicker(props: { side: PickerSide; draft: string; hasFiles: bool
   return (
     <Menu open={open} onOpenChange={(next) => (next ? controller.setPicker("schedule") : controller.closePicker("schedule"))}>
       <MenuTrigger asChild>
-        <ToolbarTrigger icon={<ClockIcon size={13} className="text-cyan-500 dark:text-cyan-400" />} label="Schedule" />
+        <ToolbarTrigger icon={<ClockIcon size={13} className="text-cyan-600 dark:text-cyan-400" />} label="Schedule" />
       </MenuTrigger>
       <MenuContent side={props.side} className="w-[280px]">
         <MenuLabel>Send this draft later</MenuLabel>
@@ -1311,7 +1311,7 @@ function PolishPicker(props: { side: PickerSide; draft: string; disabled: boolea
   return (
     <Menu open={open} onOpenChange={(next) => (next ? controller.setPicker("polish") : controller.closePicker("polish"))}>
       <MenuTrigger asChild>
-        <ToolbarTrigger icon={busy ? <Spinner size={13} /> : <SparkleIcon size={13} className="text-fuchsia-500 dark:text-fuchsia-400" />} label="Polish" />
+        <ToolbarTrigger icon={busy ? <Spinner size={13} /> : <SparkleIcon size={13} className="text-fuchsia-600 dark:text-fuchsia-400" />} label="Polish" />
       </MenuTrigger>
       <MenuContent side={props.side} className="w-[280px]">
         <MenuLabel>Polish the draft</MenuLabel>
@@ -1347,7 +1347,7 @@ function TemplatesPicker(props: { side: PickerSide; draft: string; cwd: string |
   return (
     <Menu open={open} onOpenChange={(next) => (next ? controller.setPicker("templates") : controller.closePicker("templates"))}>
       <MenuTrigger asChild>
-        <ToolbarTrigger icon={<BookmarkSimpleIcon size={13} className="text-amber-500 dark:text-amber-400" />} label="Templates" />
+        <ToolbarTrigger icon={<BookmarkSimpleIcon size={13} className="text-amber-600 dark:text-amber-400" />} label="Templates" />
       </MenuTrigger>
       <MenuContent side={props.side} className="w-[330px]">
         <MenuLabel>Prompt templates</MenuLabel>
@@ -1423,7 +1423,7 @@ function ModelPicker(props: { sessionId: string | null; side: PickerSide }) {
     <Menu open={open} onOpenChange={(next) => (next ? controller.setPicker("model") : controller.closePicker("model"))}>
       <MenuTrigger asChild>
         <ToolbarTrigger
-          icon={<CpuIcon size={13} className="text-blue-500 dark:text-blue-400" />}
+          icon={<CpuIcon size={13} className="text-blue-600 dark:text-blue-400" />}
           label={
             <>
               {/* Name comes from the content, so it always contains the visible text (voice control). */}
@@ -1541,7 +1541,7 @@ function EffortPicker(props: { side: PickerSide }) {
   return (
     <Popover.Root open={open} onOpenChange={(next) => (next ? controller.setPicker("effort") : controller.closePicker("effort"))}>
       <Popover.Trigger asChild>
-        <ToolbarTrigger aria-label={`Reasoning effort: ${label}`} icon={<BrainIcon size={13} className="text-purple-500 dark:text-purple-400" />} label={label} />
+        <ToolbarTrigger aria-label={`Reasoning effort: ${label}`} icon={<BrainIcon size={13} className="text-purple-600 dark:text-purple-400" />} label={label} />
       </Popover.Trigger>
       <Popover.Portal>
         <Popover.Content

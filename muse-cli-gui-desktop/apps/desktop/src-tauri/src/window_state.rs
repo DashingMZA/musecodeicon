@@ -97,8 +97,11 @@ pub fn save(window: &Window, force: bool) {
         *last = Some(Instant::now());
     }
     let app = window.app_handle();
-    let maximized = window.is_maximized().unwrap_or(false);
-    let fullscreen = window.is_fullscreen().unwrap_or(false);
+    // A destroyed window answers neither question; writing then would record "not maximized" over the
+    // state the close handler just saved, so an unreadable window writes nothing at all.
+    let (Ok(maximized), Ok(fullscreen)) = (window.is_maximized(), window.is_fullscreen()) else {
+        return;
+    };
     let mut saved = load(app).unwrap_or_default();
     saved.maximized = maximized;
     saved.fullscreen = fullscreen;
@@ -147,20 +150,20 @@ pub fn apply(window: &WebviewWindow, saved: &SavedWindow) {
     let Some(monitor) = target.or(primary.as_ref()) else {
         // No monitor information at all (rare): keep the size, let the OS place the window.
         let _ = window.set_size(LogicalSize::new(saved.width.max(MIN_WIDTH), saved.height.max(MIN_HEIGHT)));
-        if saved.fullscreen {
-            let _ = window.set_fullscreen(true);
-        } else if saved.maximized {
-            let _ = window.maximize();
-        }
+        restore_flags(window, saved);
         return;
     };
     let scale = monitor.scale_factor();
     let screen = monitor.size().to_logical::<f64>(scale);
     let origin = monitor.position();
-    let placement = place(saved, (origin.x as f64, origin.y as f64), (screen.width, screen.height));
+    let placement = place(saved, (origin.x as f64, origin.y as f64), (screen.width, screen.height), scale);
     let _ = window.set_size(LogicalSize::new(placement.width, placement.height));
     let _ = window.set_position(PhysicalPosition::new(placement.x.round() as i32, placement.y.round() as i32));
-    // Applied last: maximizing or going fullscreen resets the geometry above.
+    restore_flags(window, saved);
+}
+
+/// Applied last: maximizing or going fullscreen resets the geometry above.
+fn restore_flags(window: &WebviewWindow, saved: &SavedWindow) {
     if saved.fullscreen {
         let _ = window.set_fullscreen(true);
     } else if saved.maximized {
@@ -175,16 +178,24 @@ struct Placement {
     y: f64,
 }
 
-/// The geometry a saved window gets on a monitor at `origin` with a logical `screen` size.
-/// Kept separate from the window API so the arithmetic can be tested without a display.
-fn place(saved: &SavedWindow, origin: (f64, f64), screen: (f64, f64)) -> Placement {
+/// The geometry a saved window gets on a monitor at `origin` (physical) with a logical `screen`
+/// size and `scale`. Kept separate from the window API so the arithmetic can be tested without a
+/// display.
+///
+/// Everything is computed in logical pixels and converted back once: mixing the physical origin
+/// with logical extents puts the window in the wrong place on any display that is not at 100%.
+fn place(saved: &SavedWindow, origin: (f64, f64), screen: (f64, f64), scale: f64) -> Placement {
+    let origin = (origin.0 / scale, origin.1 / scale);
     // Never wider or taller than the screen it is landing on, and never under the minimum.
     let width = saved.width.max(MIN_WIDTH).min((screen.0 - MARGIN_X).max(MIN_WIDTH));
     let height = saved.height.max(MIN_HEIGHT).min((screen.1 - MARGIN_Y).max(MIN_HEIGHT));
     // Keep the window the same distance from its monitor as before, so a display that moved or
     // changed resolution still opens it where the user expects, not off the edge.
     let (mut x, mut y) = match saved.monitor_origin {
-        Some(from) => (origin.0 + (saved.x - from[0]), origin.1 + (saved.y - from[1])),
+        Some(from) => (
+            origin.0 + (saved.x - from[0]) / scale,
+            origin.1 + (saved.y - from[1]) / scale,
+        ),
         None => (
             origin.0 + (screen.0 - width) / 2.0,
             origin.1 + (screen.1 - height) / 2.0,
@@ -195,7 +206,12 @@ fn place(saved: &SavedWindow, origin: (f64, f64), screen: (f64, f64)) -> Placeme
     let right = (origin.0 + screen.0 - 160.0).max(left);
     x = x.clamp(left, right);
     y = y.clamp(origin.1, (origin.1 + screen.1 - 120.0).max(origin.1));
-    Placement { width, height, x, y }
+    Placement {
+        width,
+        height,
+        x: x * scale,
+        y: y * scale,
+    }
 }
 
 #[cfg(test)]
@@ -218,7 +234,7 @@ mod tests {
     #[test]
     fn a_window_saved_on_a_bigger_screen_is_cut_down_to_fit() {
         // 2560x1440 remembered by a 1920x1080 display: the reported bug, opening wider than the screen.
-        let placement = place(&saved(2560.0, 1440.0, 0.0, 0.0, None), (0.0, 0.0), (1920.0, 1080.0));
+        let placement = place(&saved(2560.0, 1440.0, 0.0, 0.0, None), (0.0, 0.0), (1920.0, 1080.0), 1.0);
         assert_eq!(placement.width, 1920.0 - MARGIN_X);
         assert_eq!(placement.height, 1080.0 - MARGIN_Y);
         assert!(placement.x >= 0.0 && placement.x + placement.width <= 1920.0);
@@ -228,7 +244,7 @@ mod tests {
     #[test]
     fn the_offset_from_the_old_monitor_is_kept_on_the_new_one() {
         // Same monitor, moved 1920 to the right: the window follows it, keeping its 100x80 inset.
-        let placement = place(&saved(1280.0, 820.0, 100.0, 80.0, Some([0.0, 0.0])), (1920.0, 0.0), (1920.0, 1080.0));
+        let placement = place(&saved(1280.0, 820.0, 100.0, 80.0, Some([0.0, 0.0])), (1920.0, 0.0), (1920.0, 1080.0), 1.0);
         assert_eq!(placement.x, 2020.0);
         assert_eq!(placement.y, 80.0);
         assert_eq!(placement.width, 1280.0);
@@ -236,14 +252,14 @@ mod tests {
 
     #[test]
     fn a_title_bar_above_the_screen_is_pulled_back_down() {
-        let placement = place(&saved(1280.0, 820.0, 40.0, -900.0, Some([0.0, 0.0])), (0.0, 0.0), (1920.0, 1080.0));
+        let placement = place(&saved(1280.0, 820.0, 40.0, -900.0, Some([0.0, 0.0])), (0.0, 0.0), (1920.0, 1080.0), 1.0);
         assert_eq!(placement.y, 0.0);
     }
 
     #[test]
     fn a_saved_window_off_to_the_side_is_brought_back_into_reach() {
         // Its old display is gone; the saved absolute position is now far off screen.
-        let placement = place(&saved(1280.0, 820.0, 4000.0, 300.0, Some([3840.0, 0.0])), (0.0, 0.0), (1920.0, 1080.0));
+        let placement = place(&saved(1280.0, 820.0, 4000.0, 300.0, Some([3840.0, 0.0])), (0.0, 0.0), (1920.0, 1080.0), 1.0);
         assert!(placement.x <= 1920.0 - 160.0);
         assert!(placement.x + placement.width > 0.0);
         assert_eq!(placement.y, 300.0);
@@ -251,8 +267,34 @@ mod tests {
 
     #[test]
     fn a_tiny_saved_size_gets_the_minimum_not_a_collapsed_window() {
-        let placement = place(&saved(400.0, 300.0, 0.0, 0.0, None), (0.0, 0.0), (1920.0, 1080.0));
+        let placement = place(&saved(400.0, 300.0, 0.0, 0.0, None), (0.0, 0.0), (1920.0, 1080.0), 1.0);
         assert_eq!(placement.width, MIN_WIDTH);
         assert_eq!(placement.height, MIN_HEIGHT);
+    }
+
+    #[test]
+    fn a_scaled_display_puts_the_window_back_where_it_was() {
+        // 150% display, nothing moved: the saved physical offset has to come back unchanged.
+        let placement = place(&saved(1000.0, 700.0, 150.0, 120.0, Some([0.0, 0.0])), (0.0, 0.0), (1280.0, 720.0), 1.5);
+        assert_eq!(placement.x, 150.0);
+        assert_eq!(placement.y, 120.0);
+        assert_eq!(placement.width, 1000.0);
+    }
+
+    #[test]
+    fn a_second_display_at_another_scale_keeps_the_inset() {
+        // Origin 2880 physical is 1920 logical at 1.5x; a 100px inset must stay 100 physical pixels.
+        let placement = place(&saved(1000.0, 700.0, 100.0, 60.0, Some([0.0, 0.0])), (2880.0, 0.0), (1280.0, 720.0), 1.5);
+        assert_eq!(placement.x, 2980.0);
+        assert_eq!(placement.y, 60.0);
+    }
+
+    #[test]
+    fn the_screen_clamp_is_measured_in_logical_pixels_at_any_scale() {
+        let placement = place(&saved(2000.0, 1200.0, 0.0, 0.0, None), (0.0, 0.0), (1280.0, 720.0), 1.5);
+        assert_eq!(placement.width, 1280.0 - MARGIN_X);
+        assert_eq!(placement.height, 720.0 - MARGIN_Y);
+        // Centred: 12 logical pixels, reported as 18 physical ones.
+        assert_eq!(placement.x, 18.0);
     }
 }

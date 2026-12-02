@@ -733,6 +733,37 @@ interpolation, because a computed `text-${hue}-600` is invisible to Tailwind's s
 - **README** download links moved from 3.3.2 (where they had been left by v3.3.3) to 3.4.0; the roadmap keeps
   3.3.2 only on its own historical line.
 
+### Review of the shipped code, after v3.4.0
+
+Read back with fresh eyes once the tag was out. Two defects in the window module and two inconsistencies
+in the colour pass; all fixed here, none of them in the published v3.4.0 build.
+
+- **Placement mixed pixel spaces.** `place()` took the monitor origin in *physical* pixels and the screen
+  size in *logical* ones, then added a logical half-difference to the physical origin and clamped a logical
+  extent against it. At 100% scale that is invisible, which is why the tests passed; at 150% it puts the
+  window in the wrong place and clamps it to a screen neither the size nor the position of. The whole
+  calculation now runs in logical pixels and converts back once, and three tests pin the scaled behaviour:
+  a 150% display round-trips a 150,120 physical offset unchanged, a second display at another scale keeps
+  its inset, and the screen clamp is measured in logical pixels at any scale.
+- **A destroyed window overwrote its own save.** `CloseRequested` correctly records `maximized: true`, then
+  `Destroyed` fires and saves again — where `is_maximized()` fails and `unwrap_or(false)` wrote `false` over
+  it, losing exactly the state the feature exists to keep. `save()` now writes nothing when the window will
+  not report its state, and the `Destroyed` arm is gone: the close handler already runs first on every
+  platform, and `Destroyed` only has the server-kill job left.
+- **Duplicated restore.** The no-monitor branch repeated the same two flag lines; both branches now call one
+  `restore_flags()`.
+- **Colour keyed two ways.** The model breakdown seeded its tone from `model.name` while the picker seeded
+  from `modelId`, so one model could be two different colours depending on where you looked. Both key on the
+  id now.
+- **Shade drift.** The eight composer tints used `text-*-500` where the shared `TONES` palette uses 600 for
+  light and 400 for dark; moved to 600 so the toolbar matches every other colour in the app.
+- **Deliberately not changed:** the three cheap `folderTone()` calls in the project header (pure map lookups,
+  a variable would not read better), the per-icon literal tints (a central map would hide them from the JSX
+  that uses them), and the 700 ms write throttle (crash safety for a file rewritten on every drag).
+- **Verification:** `cargo test` on the desktop crate 16/16, including the three new scaled-display cases;
+  UI build clean and 529/529. **Not run:** the packaged app, so the maximized-on-quit path and the second
+  display are still reasoned from the code rather than observed.
+
 ## Unofficial notice
 
 MuseCodeIcon is an unofficial community project. Not made, endorsed, or

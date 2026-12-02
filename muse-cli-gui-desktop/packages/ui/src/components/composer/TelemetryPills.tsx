@@ -168,7 +168,7 @@ function ModelBreakdown(props: { models: TelemetryModelUsage[] }) {
     <div className="flex flex-col gap-1.5 border-t border-line pt-3">
       {props.models.map((model) => (
         <div key={model.modelId} className="flex items-baseline justify-between gap-3 text-xs">
-          <span className={cn("min-w-0 truncate", seedTone(model.name))}>{model.name}</span>
+          <span className={cn("min-w-0 truncate", seedTone(model.modelId))}>{model.name}</span>
           <span className="shrink-0 text-muted tabular-nums">{model.calls === 1 ? "1 call" : `${model.calls} calls`}</span>
           <span className="w-20 shrink-0 text-right text-muted tabular-nums">{formatExactTokens(model.outputTokens)} out</span>
         </div>

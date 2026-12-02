@@ -695,11 +695,11 @@ fn main() {
                 }
                 match event {
                     // The last placement of a closing window: force the write past the throttle.
-                    tauri::WindowEvent::CloseRequested { .. } | tauri::WindowEvent::Destroyed => {
-                        window_state::save(window, true);
-                    }
+                    // Not on Destroyed: by then the window cannot report whether it was maximized,
+                    // and saving anyway would overwrite the flags this close just recorded.
+                    tauri::WindowEvent::CloseRequested { .. } => window_state::save(window, true),
                     tauri::WindowEvent::Resized(_) | tauri::WindowEvent::Moved(_) => {
-                        window_state::save(window, false);
+                        window_state::save(window, false)
                     }
                     _ => {}
                 }
