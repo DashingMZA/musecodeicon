@@ -718,6 +718,21 @@ interpolation, because a computed `text-${hue}-600` is invisible to Tailwind's s
   saving on close, the maximized/fullscreen flags, and the actual reopen on the second display — are
   reasoned from the API contracts, not observed. They need one launch on the two-display machine.
 
+### v3.4.0 shipped
+
+- **Tag `v3.4.0`**, run `46772319425`: guard, desktop-windows, desktop-linux, desktop-macos, notes and checksums
+  all green, 12m44s. The guard compares the tag against `tauri.conf.json`, so it is the check that the bump
+  reached the file the installer names its artefacts from.
+- **16 assets**: universal `.dmg`, `MuseCodeIcon_3.4.0_universal-macos.zip`, `MuseCodeIcon_universal.app.tar.gz`
+  (+`.sig`), `MuseCodeIcon_3.4.0_x64-setup.exe` (+`.sig`) and its portable zip, AppImage/deb/rpm (+`.sig`s),
+  `latest.json` and `SHA256SUMS`.
+- **Checked after publishing, not just the job colours:** `latest.json` reports 3.4.0 for all ten platform
+  entries, `SHA256SUMS` holds the nine installers, and the Windows installer downloaded again (29,627,720
+  bytes) passes `sha256sum --check` against the published sums. Release notes were generated from the new
+  changelog entry and open with "What's new in 3.4.0".
+- **README** download links moved from 3.3.2 (where they had been left by v3.3.3) to 3.4.0; the roadmap keeps
+  3.3.2 only on its own historical line.
+
 ## Unofficial notice
 
 MuseCodeIcon is an unofficial community project. Not made, endorsed, or
