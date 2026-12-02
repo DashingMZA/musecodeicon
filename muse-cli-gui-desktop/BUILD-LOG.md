@@ -860,6 +860,26 @@ in the colour pass; all fixed here, none of them in the published v3.4.0 build.
   in 2 folders`, `No match for "qqq" in 2 folders searched`, and browsing unchanged at `2 of 2 skills`. The
   45,968-folder index was measured through the module, not by opening the real strip.
 
+## v3.4.1 — the skills index, a paged picker, window restore on scaled displays
+
+Five commits past the v3.4.0 tag: the review fixes that were finished after it shipped, the strip's search,
+its paging, the index behind that search, and the honest partial-search wording.
+
+- **Window restore** (`fb8617b`): `place()` runs entirely in logical pixels, the screen clamp is measured in
+  the same space, `save()` writes nothing when the window will not report its state, and the duplicated
+  no-monitor branch calls `restore_flags()`. 16/16 cargo tests, including three scaled-display cases.
+- **One colour per model** (`fb8617b`): the usage breakdown keys on `modelId`, as the picker always did, and
+  the composer tints use the shared 600 shades.
+- **Skills search** (`3dda95a`, `0591356`, `b05eaf2`, `b645115`): a search box in the strip's header, then
+  paging through all 45,968 folders 200 at a time, then a whole-folder index built in the background and
+  cached on disk, and a count that says how many folders were really read.
+- **Measured on this machine:** index of 45,968 folders built in 2.4 s, cache 26.1 MB, second start 109 ms;
+  `mcd-event-radar` found across all of them; a page at offset 45,000 costs what page 1 costs (67 ms).
+- **Version:** 3.4.1 in all eight manifests plus `Cargo.toml`/`Cargo.lock` and `tauri.conf.json`; changelog
+  entry added (the UI test fails without one). README download links moved to 3.4.1, roadmap gained a line.
+- **Verification before tagging:** UI build clean, 529/529 including the changelog-in-step test; server build
+  clean, 281 tests with the same 10 Windows `EPERM` failures and 1 skip.
+
 ## Unofficial notice
 
 MuseCodeIcon is an unofficial community project. Not made, endorsed, or
