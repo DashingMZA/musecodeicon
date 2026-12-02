@@ -808,8 +808,24 @@ in the colour pass; all fixed here, none of them in the published v3.4.0 build.
   `searches every folder, not only the page in view`; UI 529/529.
 - **Still true:** the composer's `/` menu keeps its own bounded list from `/api/slash` (968 here) and does not
   page. The picker in the skills strip is the surface that reaches everything.
-- **Seen on screen** (demo): `2 of 2 skills`, both rows, "End of list"; typing `rel` gave `1 of 2 matches`
-  with only `/release`. The 45,968-folder paging was driven through the module, not the running app.
+- **Seen on screen** (demo): `2 of 2 skills`, both rows, "End of list". The 45,968-folder paging was
+  driven through the module, not the running app.
+- **A search never implies it saw the whole machine.** The old line read `1 of 2 matches`, which looks like a
+  statement about every folder. It now reports what was actually opened: `1 match in 272 of 45,968 folders
+  searched`. When the scan hits its 20,000-folder budget instead of the end of the folder, the strip adds
+  `The search stopped after 20,000 of 45,968 folders, so a match could still be in the 25,968 it did not
+  read. Scroll for more, or add more of the name`, and the sentinel says `Scroll to search the next folders`
+  rather than "End of list". An empty answer is worded the same way: `No match for "zzz" in 2 folders
+  searched`, or `in the first 20,000 of 45,968 folders searched` when the budget stopped it early.
+- **`scanSkillPage` reports `capped`** — true only when the budget, not the end of the folder, ended the
+  page — so the strip is told the answer is partial instead of assuming either way, and the 20,000 is never
+  duplicated as a literal in the UI. Its `budget` argument exists so a test can prove the flag on three
+  folders instead of twenty thousand. On this machine a `security` search came back with `capped: false`
+  after examining 272 folders; a 50-folder budget on the same search returned 2 matches, `examined: 50`,
+  `capped: true`.
+- **Seen on screen** (demo, with a stubbed capped response, then reverted): `1 match in 1 of 2 folders
+  searched`, the warning sentence, `End of matches in 1 folder`; and for nothing found, `No match for "zzz" in
+  2 folders searched`.
 
 ## Unofficial notice
 

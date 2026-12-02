@@ -109,6 +109,10 @@ export function WorkspaceSkills(props: { sessionId: string; cwd: string; onPick:
   const [skills, setSkills] = useState<SkillEntry[]>([]);
   const [total, setTotal] = useState<number | null>(null);
   const [next, setNext] = useState<number | null>(0);
+  /** Folders the search has actually opened here, so a short answer can say how short it is. */
+  const [examined, setExamined] = useState(0);
+  /** True when the scan stopped at its folder budget with folders left unread. */
+  const [capped, setCapped] = useState(false);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const sentinel = useRef<HTMLLIElement>(null);
@@ -125,6 +129,8 @@ export function WorkspaceSkills(props: { sessionId: string; cwd: string; onPick:
         setSkills((previous) => (offset === 0 ? page.skills : [...previous, ...page.skills]));
         setTotal(page.total);
         setNext(page.next);
+        setExamined((previous) => (offset === 0 ? page.examined : previous + page.examined));
+        setCapped(page.capped);
         setError(null);
       } catch (caught) {
         setError(errorMessage(caught));
@@ -140,6 +146,8 @@ export function WorkspaceSkills(props: { sessionId: string; cwd: string; onPick:
     setSkills([]);
     setTotal(null);
     setNext(0);
+    setExamined(0);
+    setCapped(false);
     setError(null);
     void load(0);
   }, [load]);
@@ -168,17 +176,36 @@ export function WorkspaceSkills(props: { sessionId: string; cwd: string; onPick:
     return <p className="px-2 py-1 text-xs text-subtle">{error}</p>;
   }
   if (skills.length === 0) {
+    const searched = examined.toLocaleString();
     return (
       <p className="px-2 py-1 text-xs text-subtle">
-        {loading ? "Loading skills…" : query === "" ? "No skills here. Add a folder below." : `No skill matches “${query}”.`}
+        {loading
+          ? "Loading skills…"
+          : query === ""
+            ? "No skills here. Add a folder below."
+            : total !== null && examined < total
+              ? `No match for “${query}” in the first ${searched} of ${total.toLocaleString()} folders searched — type more of the name to narrow it.`
+              : `No match for “${query}” in ${searched} folder${examined === 1 ? "" : "s"} searched.`}
       </p>
     );
   }
+  const unscanned = total === null ? 0 : Math.max(0, total - examined);
   return (
     <>
       <p className="px-2 pt-1 pb-0.5 text-2xs tabular-nums text-subtle">
-        {skills.length.toLocaleString()} of {total === null ? "…" : total.toLocaleString()} {query === "" ? "skills" : "matches"}
+        {query === ""
+          ? `${skills.length.toLocaleString()} of ${total === null ? "…" : total.toLocaleString()} skills`
+          : `${skills.length.toLocaleString()} match${skills.length === 1 ? "" : "es"} in ${examined.toLocaleString()} of ${
+              total === null ? "…" : total.toLocaleString()
+            } folders searched`}
       </p>
+      {query !== "" && capped && unscanned > 0 ? (
+        // The scan budget is real: a folder it never opened could hold a match, so say so plainly.
+        <p className="px-2 pb-1 text-2xs text-warn-text">
+          The search stopped after {examined.toLocaleString()} of {total?.toLocaleString()} folders, so a match could
+          still be in the {unscanned.toLocaleString()} it did not read. Scroll for more, or add more of the name.
+        </p>
+      ) : null}
       <ul className="max-h-64 overflow-y-auto">
       {skills.map((skill) => (
         <li key={skill.id}>
@@ -202,7 +229,15 @@ export function WorkspaceSkills(props: { sessionId: string; cwd: string; onPick:
         </li>
         ))}
         <li ref={sentinel} className="px-2 py-1 text-2xs text-subtle">
-          {next === null ? "End of list" : loading ? "Loading more…" : "Scroll for more"}
+          {next === null
+            ? query === ""
+              ? "End of list"
+              : `End of matches in ${examined.toLocaleString()} folder${examined === 1 ? "" : "s"}`
+            : loading
+              ? "Loading more…"
+              : capped
+                ? "Scroll to search the next folders"
+                : "Scroll for more"}
         </li>
       </ul>
     </>

@@ -289,7 +289,7 @@ class FakeClient implements MuseCodeIconClient {
   skillPages: Array<{ offset: number; q: string }> = [];
   async listSkillPage(_cwd: string, offset: number, q: string) {
     this.skillPages.push({ offset, q });
-    return { skills: offset === 0 ? this.skills : [], total: this.skills.length, next: null, examined: this.skills.length };
+    return { skills: offset === 0 ? this.skills : [], total: this.skills.length, next: null, examined: this.skills.length, capped: false };
   }
   async listSkills(_cwd: string, sessionId?: string) {
     this.skillSessions.push(sessionId);

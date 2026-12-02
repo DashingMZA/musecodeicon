@@ -413,6 +413,8 @@ export interface SkillPageView {
   next: number | null;
   /** How many folders this page looked at. */
   examined: number;
+  /** True when a search ran out of its folder budget with folders still unread. */
+  capped: boolean;
 }
 
 /** The skills for one workspace; `error` says why the list is empty when loading failed. */

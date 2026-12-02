@@ -698,7 +698,7 @@ export class DemoClient implements MuseCodeIconClient {
     const all = (await this.listSkills()).skills;
     const needle = q.trim().toLowerCase();
     const matches = needle === "" ? all : all.filter((skill) => `${skill.name} ${skill.displayName} ${skill.description}`.toLowerCase().includes(needle));
-    return { skills: offset === 0 ? matches : [], total: all.length, next: null, examined: all.length };
+    return { skills: offset === 0 ? matches : [], total: all.length, next: null, examined: all.length, capped: false };
   }
   async listSkills() {
     return {

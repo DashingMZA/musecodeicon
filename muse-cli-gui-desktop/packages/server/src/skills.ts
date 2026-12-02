@@ -51,6 +51,12 @@ export interface SkillPage {
   next: number | null;
   /** How many folders this page looked at; a search stops early rather than reading everything. */
   examined: number;
+  /**
+   * True when a search hit its folder budget with folders left unread, so an empty or short answer is
+   * "nothing in these folders", not "nothing on this machine". The strip says so rather than implying it
+   * looked everywhere.
+   */
+  capped: boolean;
 }
 
 /** A search reads at most this many folders before answering with what it has. */
@@ -63,7 +69,13 @@ export const MAX_SEARCH_SCAN = 20000;
  * and the slice only reads the SKILL.md files it actually returns. That is what makes scrolling to the
  * end of a 45,968-skill folder possible: page 46 costs the same as page 1.
  */
-export async function scanSkillPage(dirs: string[], offset: number, limit: number, query = ""): Promise<SkillPage> {
+export async function scanSkillPage(
+  dirs: string[],
+  offset: number,
+  limit: number,
+  query = "",
+  budget: number = MAX_SEARCH_SCAN,
+): Promise<SkillPage> {
   // Every visible subfolder of every scanned dir, in one flat, ordered list.
   const entries: Array<{ dir: string; name: string }> = [];
   for (const dir of dirs) {
@@ -87,7 +99,7 @@ export async function scanSkillPage(dirs: string[], offset: number, limit: numbe
       break;
     }
     // A search is bounded: past this many folders it answers with what it found instead of stalling.
-    if (needle !== "" && examined >= MAX_SEARCH_SCAN) {
+    if (needle !== "" && examined >= budget) {
       break;
     }
     const { dir, name } = entries[index] as { dir: string; name: string };
@@ -120,7 +132,13 @@ export async function scanSkillPage(dirs: string[], offset: number, limit: numbe
       path: file,
     });
   }
-  return { skills, total: entries.length, next: index < entries.length ? index : null, examined };
+  return {
+    skills,
+    total: entries.length,
+    next: index < entries.length ? index : null,
+    examined,
+    capped: needle !== "" && examined >= budget && index < entries.length,
+  };
 }
 
 function firstSentence(text: string): string | null {

@@ -3239,6 +3239,19 @@ describe("skill folders", () => {
     const found = await scanSkillPage([root], 0, 10, "beta");
     assert.deepEqual(found.skills.map((s) => s.id), ["folder:beta"]);
     assert.equal(found.total, 3);
+    assert.equal(found.examined, 3, "every folder was read to answer");
+    assert.equal(found.capped, false);
+  });
+
+  it("admits when a search ran out of its folder budget", async () => {
+    const { scanSkillPage } = await import("../src/skills.js");
+    const { root } = await skillTree();
+    // A budget of one folder stands in for the real cap, so the flag is exercised without 20,000 folders.
+    const short = await scanSkillPage([root], 0, 10, "beta", 1);
+    assert.equal(short.capped, true, "a short answer from a partial search must say it is partial");
+    assert.equal(short.examined, 1);
+    assert.equal(short.next, 1, "and the rest is still reachable");
+    assert.equal(short.skills.length, 0);
   });
 
   it("keeps skill folders, lists their skills, and serves their bodies", async () => {
