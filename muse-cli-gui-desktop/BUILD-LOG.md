@@ -994,6 +994,11 @@ its paging, the index behind that search, and the honest partial-search wording.
   UI 543/543, web 69/69, server unchanged (10 known EPERM).
 - **Unreleased:** needs a 3.4.3 to reach anyone.
 
+## v3.4.3 — sends queue first, skills load only by name
+
+- **Ships:** name-only skill routing, verbatim pasted links, midpoint queue drops with leak-proof drags, and queue-first composer and chip sends (the four sections above).
+- **Version:** 3.4.3 in all eight manifests, `Cargo.toml`, `Cargo.lock` (the app package line) and `tauri.conf.json`; changelog entry added; desktop and root README links and roadmap moved on.
+
 ## Unofficial notice
 
 MuseCodeIcon is an unofficial community project. Not made, endorsed, or

@@ -9,6 +9,10 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: readonly ChangelogEntry[] = [
   {
+    "version": "3.4.3",
+    "body": "### New\n\n- **Sends queue first.** The composer queues each message in its thread the instant you send it and delivers in the background, so moving between threads is instant and a switch mid-send cannot retarget anything. Follow-up chips send the same way, and a send that fails hands its text back to the thread's composer.\n- **Queue drops land by midpoint.** The pointer's half of the row decides whether a dragged message lands before or after it, with the gold line on the right side; drags can no longer leak when released outside the window.\n\n### Changed\n\n- **Pasted links stay as pasted.** Lone URLs no longer rewrite themselves to page titles.\n\n### Fixed\n\n- **Skills load only when named.** Automatic matching reads skill names as whole phrases instead of shared description words, so routine prompts stop arriving with unrelated instructions; ties and bare verbs send plain."
+  },
+  {
     "version": "3.4.2",
     "body": "### Fixed\n\n- **The skills count shows every folder again.** The badge beside Skills fell back to the length of the loaded list, so a folder of 45,968 skills whose names deduplicate to 968 showed 968. It now shows the folders scanned on this machine, and the tooltip says how many of them are loaded into the list so far."
   },
