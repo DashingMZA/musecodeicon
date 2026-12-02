@@ -215,113 +215,82 @@ const ROUTE_STOPWORDS = new Set(
   ),
 );
 
-function routeWords(text: string): string[] {
-  const words = new Set<string>();
-  for (const word of text.toLowerCase().split(/[^a-z0-9]+/)) {
-    if (word.length >= 3 && !ROUTE_STOPWORDS.has(word)) {
-      words.add(word);
-    }
-  }
-  return [...words];
+/** A name or a prompt as ordered lowercase words, so a whole phrase can be compared. */
+function phraseWords(text: string): string[] {
+  return text
+    .toLowerCase()
+    .split(/[^a-z0-9]+/)
+    .filter((word) => word.length > 0);
 }
 
 /**
- * The folder skill a plain prompt reads like, if any. Only folder skills route — Muse loads its
- * own "on" skills itself, while these files are invisible to it. Two guards keep stubs and
- * coin flips quiet: under two content words never routes, and the winner must clear the
- * runner-up by a margin. Null when nothing wins clearly.
+ * Verbs a prompt uses as instructions far more often than it names a skill: a folder skill called
+ * `make` or `build` would otherwise load on every sentence that says "make" or "build it".
+ */
+const ROUTE_INSTRUCTIONS = new Set(
+  "make build create write add fix run use get set help check update change move copy show find send save start stop open close look want need give take put keep work try ask tell".split(
+    " ",
+  ),
+);
+
+/** A phrase that names something: long or unusual enough to be a topic, not a bare instruction. */
+function saysSomething(words: string[]): boolean {
+  const named = words.some((word) => word.length >= 3 && !ROUTE_STOPWORDS.has(word));
+  if (!named) {
+    return false;
+  }
+  const phrase = words.join(" ");
+  return !(words.length === 1 && ROUTE_INSTRUCTIONS.has(phrase));
+}
+
+/**
+ * The folder skill a plain prompt names, if any.
+ *
+ * Only names route, and only as whole phrases. A description is prose written for the model, so a
+ * prompt sharing two of its words is a coincidence rather than a topic: with a thousand skills
+ * installed almost every sentence shares two with something, which is how a boarding-pass request
+ * loaded a skill about quality-gate interviews. Requiring the name itself — `docker compose`, not
+ * `docker` plus a word from a description — also stops `interview-me` from firing on the word
+ * "interview". The longest name that appears wins, and a tie sends the prompt plain.
  */
 export function routeSkill(prompt: string, skills: readonly SkillEntry[]): SkillEntry | null {
-  const words = routeWords(prompt);
-  if (words.length < 2) {
-    return null;
-  }
-  const folders = skills.filter((skill) => skill.scope === "folder");
-  if (folders.length === 0) {
-    return null;
-  }
-  // Frequency signals need a corpus: tiny catalogs score plain hits, big ones weight by rarity
-  // so generic words shared everywhere cannot crown an arbitrary skill.
-  return folders.length <= 4 ? routeSmall(words, folders) : routeWeighted(words, folders);
-}
-
-/** Plain hits for tiny catalogs: name words triple, description words single, strict winner. */
-function routeSmall(words: string[], folders: SkillEntry[]): SkillEntry | null {
+  const said = ` ${phraseWords(prompt).join(" ")} `;
   let best: SkillEntry | null = null;
-  let bestScore = 0;
-  let runnerUp = 0;
-  for (const skill of folders) {
-    const names = new Set(routeWords(`${skill.name} ${skill.displayName}`));
-    const descs = new Set(routeWords(skill.description));
-    let score = 0;
-    for (const word of words) {
-      if (names.has(word)) {
-        score += 3;
-      } else if (descs.has(word)) {
-        score += 1;
+  let bestWords = 0;
+  let tied = false;
+  for (const skill of skills) {
+    // Muse loads its own "on" skills itself; these folder files are invisible to it.
+    if (skill.scope !== "folder") {
+      continue;
+    }
+    const names = new Set([
+      skill.name,
+      skill.displayName,
+      skill.id.replace(/^folder:/, "").replace(/^.*[:/]/, ""),
+    ]);
+    let words = 0;
+    for (const name of names) {
+      const parts = phraseWords(name);
+      if (parts.length === 0 || !saysSomething(parts)) {
+        continue;
+      }
+      if (said.includes(` ${parts.join(" ")} `)) {
+        words = Math.max(words, parts.length);
       }
     }
-    if (score > bestScore) {
-      runnerUp = bestScore;
-      bestScore = score;
+    if (words === 0) {
+      continue;
+    }
+    if (words > bestWords) {
       best = skill;
-    } else if (score > runnerUp) {
-      runnerUp = score;
+      bestWords = words;
+      tied = false;
+    } else if (words === bestWords) {
+      // Two skills claim the same name: guessing between them is worse than sending plain.
+      tied = true;
     }
   }
-  return best !== null && bestScore >= 3 && bestScore - runnerUp >= 2 ? best : null;
-}
-
-/**
- * Frequency-weighted hits: a word shared by every description is worth almost nothing, a rare
- * one nearly everything. Name words still count triple. Synchronous and allocation-light
- * enough to run on every send — one pass over the folder catalog.
- */
-function routeWeighted(words: string[], folders: SkillEntry[]): SkillEntry | null {
-  const bags = folders.map((skill) => ({
-    skill,
-    names: new Set(routeWords(`${skill.name} ${skill.displayName}`)),
-    descs: new Set(routeWords(skill.description)),
-  }));
-  const df = new Map<string, number>();
-  for (const bag of bags) {
-    for (const word of bag.names) {
-      df.set(word, (df.get(word) ?? 0) + 1);
-    }
-    for (const word of bag.descs) {
-      if (!bag.names.has(word)) {
-        df.set(word, (df.get(word) ?? 0) + 1);
-      }
-    }
-  }
-  const idf = (word: string): number => Math.log(1 + bags.length / (1 + (df.get(word) ?? 0)));
-  let best: SkillEntry | null = null;
-  let bestScore = 0;
-  let bestMatches = 0;
-  let runnerUp = 0;
-  for (const bag of bags) {
-    let score = 0;
-    let matches = 0;
-    for (const word of words) {
-      if (bag.names.has(word)) {
-        score += 3 * idf(word);
-        matches += 1;
-      } else if (bag.descs.has(word)) {
-        score += idf(word);
-        matches += 1;
-      }
-    }
-    if (score > bestScore) {
-      runnerUp = bestScore;
-      bestScore = score;
-      bestMatches = matches;
-      best = bag.skill;
-    } else if (score > runnerUp) {
-      runnerUp = score;
-    }
-  }
-  // One shared word is an ecosystem, not a topic: big catalogs need two.
-  return best !== null && bestScore >= 2 && bestScore - runnerUp >= 1.5 && bestMatches >= 2 ? best : null;
+  return best !== null && !tied ? best : null;
 }
 
 /** The turn a skill invocation sends: the model gets instructions, the transcript shows what was typed. */

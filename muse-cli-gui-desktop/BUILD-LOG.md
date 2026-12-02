@@ -914,6 +914,36 @@ its paging, the index behind that search, and the honest partial-search wording.
   `MuseCodeIcon_3.4.2_x64-setup.exe` hashes to `caa73521…b437a`, exactly what `SHA256SUMS` carries; the
   release body opens with "What's new in 3.4.2" and the badge note.
 
+## Skill routing loads only the skill a prompt names
+
+- **Reported:** a boarding-pass build sent with an unrelated skill's instructions — "constraint-driven
+  development", which is about quality-gate interviews — and the reporter said it happens with other prompts
+  too.
+- **Cause.** `routeSkill` scored every prompt against every folder skill's *description* plus its name, and
+  accepted a winner with two shared words anywhere (`bestMatches >= 2`, `bestScore >= 2`, margin `1.5`).
+  Descriptions are prose written for the model: with 968 folder skills loaded, almost any sentence shares two
+  words with something, so something nearly always won — and the winner was whichever description happened to
+  share the rarest pair. That is how "build a boarding pass app" reached a quality-gate skill.
+- **Fix** (`slash.ts`): only names route, and only as a whole phrase. Every candidate name — frontmatter
+  `name`, display name, the id's last part — is normalised to words (`docker-compose` → `docker compose`) and
+  must appear in the prompt as that ordered phrase. Longest matching name wins; a tie sends the prompt plain.
+  Descriptions are not read at all.
+- **Two guards after the first rewrite.** Matching single *words* still let `interview-me` fire on the word
+  "interview" (it collapses to one word once two-letter parts are dropped), so matching became whole-phrase.
+  And a folder skill literally named `make` fired on "make the sidebar blue", so a bare instruction verb
+  (`make`, `build`, `write`, `add`, `fix`, …) never routes on its own; topic words such as `review`, `deploy`
+  and `test` still do.
+- **Measured against this machine's 45,968 folders** (index built in memory, real `routeSkill`):
+  `build me a boarding pass app with a QR code and seat selection` → **plain**; `add a boarding pass preview
+  screen with a barcode` → plain; `make the sidebar blue` → plain; `help me debug this stack trace` → plain;
+  `design a quality gate interview flow` → `quality-gate`, which the prompt names; `use mcd-event-radar for
+  this` → `mcd-event-radar`. `cut a release and write the notes` stays plain because **40** folders hold a
+  skill named `release` — an ambiguous name sends no skill rather than a guess.
+- **Tests:** the routing block in `slash.test.ts` was rewritten around names, with the reported prompt as a
+  regression case, phrases-vs-words, the `interview-me` case, the `make` case, longest-name preference, and a
+  tie; 530/530 pass, UI build clean.
+- **Unreleased:** committed after v3.4.2, so it needs a 3.4.3 to reach anyone.
+
 ## Unofficial notice
 
 MuseCodeIcon is an unofficial community project. Not made, endorsed, or

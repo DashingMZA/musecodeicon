@@ -72,7 +72,7 @@ Muse Code today is terminal-only (`muse`, on macOS, Linux and Windows). MuseCode
 - **Delete threads** - confirmed, tombstoned so refresh never resurrects them; refused mid-turn
 - **Right-click menus** - sidebar threads and projects open the same actions as their three-dots menus
 - **Skill folders** - keep any folder of `SKILL.md` skills; `~/.agents/skills` is always scanned; managed from the thread header, Settings, or the file panel's skills strip
-- **Automatic skill loading** - reads your prompt, finds the matching skill and loads it for you (toggleable); frequency-weighted, silent on stubs
+- **Automatic skill loading** - loads a folder skill only when your prompt names it, as a whole name (`docker compose`, not just "docker"); a name claimed by several skills loads none (toggleable)
 - **One-click Muse install** - first-run setup installs the CLI via Meta's official installer, no terminal detour
 - **Edit and rollback** - sent messages offer Copy, Edit-and-resend, and Rollback (reopens history through that turn in a new thread)
 - **Command palette actions** - settings/usage pages plus stop, compact, read aloud, share, syntax check, fork, archive, delete for the open thread

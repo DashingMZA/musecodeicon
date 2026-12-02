@@ -117,50 +117,60 @@ describe("skill routing", () => {
   const folder = (name: string, description: string): SkillEntry =>
     skill(name, { id: `folder:${name}`, scope: "folder", activation: "user-invocable-only", description });
 
-  it("routes a prompt that names a folder skill", () => {
+  it("loads the skill the prompt names", () => {
     const skills = [folder("docker", "Build and run containers"), folder("python", "Write python code")];
     assert.equal(routeSkill("rebuild the docker images", skills)?.id, "folder:docker");
+    assert.equal(routeSkill("write me a python script", skills)?.id, "folder:python");
   });
 
-  it("ignores Muse's own skills and weak matches", () => {
-    assert.equal(routeSkill("rebuild the docker images", [skill("docker")]), null, "bundled skills load themselves");
-    assert.equal(
-      routeSkill("make it blue", [folder("frontend", "Design beautiful interfaces")]),
-      null,
-      "one description word never fires",
-    );
-    assert.equal(routeSkill("please help me", [folder("docker", "Build containers")]), null, "stopwords only");
-  });
-
-  it("needs a clear winner", () => {
-    const skills = [folder("a-reviewer", "Review code carefully"), folder("b-reviewer", "Review code carefully")];
-    assert.equal(routeSkill("review this code carefully", skills), null, "a tie stays a plain prompt");
-  });
-
-  it("stays quiet on stubs that name nothing", () => {
-    const skills = [folder("docker", "Build containers fast")];
-    assert.equal(routeSkill("go ahead", skills), null, "one content word");
-    assert.equal(routeSkill("yes do it", skills), null, "one content word");
-    assert.equal(routeSkill("rebuild the docker containers", skills)?.id, "folder:docker");
-  });
-
-  it("needs a margin, not just a lead", () => {
-    const skills = [folder("docker", "Build containers"), folder("shipper", "Ship images fast daily")];
-    assert.equal(routeSkill("docker images fast", skills), null, "3 over 2 is a coin flip");
-  });
-
-  it("weighs rare words over generic ones in big catalogs", () => {
+  it("never loads a skill the prompt does not name", () => {
+    // The report: a boarding-pass build loaded a skill about quality-gate interviews, whose
+    // description happened to share two words with the prompt.
     const skills = [
-      folder("kubernetes", "Deploy containers to clusters"),
-      folder("one", "Manage app code and files"),
-      folder("two", "Manage app code and files"),
-      folder("three", "Manage app code and files"),
-      folder("four", "Manage app code and files"),
-      folder("five", "Manage app code and files"),
+      folder("constraint-driven-development", "Interview the user about quality gates before building anything"),
+      folder("docker", "Build and run containers"),
+      folder("release", "Cut a release"),
     ];
-    assert.equal(routeSkill("deploy the app to kubernetes", skills)?.id, "folder:kubernetes");
-    assert.equal(routeSkill("open the app", skills), null, "generic words alone route nowhere");
-    assert.equal(routeSkill("configure the kubernetes thing", skills), null, "one shared word is an ecosystem, not a topic");
+    assert.equal(routeSkill("build a boarding pass app with a QR code and seat selection", skills), null);
+    assert.equal(routeSkill("cut a release for the boarding pass app", skills)?.id, "folder:release");
+  });
+
+  it("ignores descriptions entirely", () => {
+    const skills = [folder("frontend", "Design beautiful interfaces with a build pipeline and code review")];
+    assert.equal(routeSkill("design a build pipeline with code review", skills), null, "description words are not a name");
+  });
+
+  it("matches hyphenated and multi-word names, but only whole names", () => {
+    const skills = [folder("docker-compose", "Run multi-container apps"), folder("review", "Review a diff")];
+    assert.equal(routeSkill("add a docker compose service please", skills)?.id, "folder:docker-compose");
+    assert.equal(routeSkill("add a docker service please", skills), null, "half a name is not the skill");
+    assert.equal(routeSkill("review the diff", skills)?.id, "folder:review");
+  });
+
+  it("prefers the longer name and sends a tie plain", () => {
+    const skills = [folder("docker", "Containers"), folder("docker-compose", "Compose files")];
+    assert.equal(routeSkill("docker compose up", skills)?.id, "folder:docker-compose");
+    assert.equal(routeSkill("use docker", skills)?.id, "folder:docker");
+    const twins = [
+      skill("plan", { id: "folder:plan", scope: "folder", description: "Plan the work" }),
+      skill("plan", { id: "plan-b", scope: "folder", description: "Plan the work too" }),
+    ];
+    assert.equal(routeSkill("plan the work", twins), null, "two skills with one name: guess nothing");
+  });
+
+  it("does not treat an instruction verb as a skill name", () => {
+    // "make the sidebar blue" names no skill; a folder skill called `make` is not the topic.
+    const skills = [folder("make", "GNU make targets"), folder("build", "Build pipelines")];
+    assert.equal(routeSkill("make the sidebar blue", skills), null);
+    assert.equal(routeSkill("build me a boarding pass app", skills), null);
+    assert.equal(routeSkill("add a make target for the docs", skills), null, "a bare verb never routes");
+  });
+
+  it("ignores Muse's own skills and prompts that name nothing", () => {
+    assert.equal(routeSkill("rebuild the docker images", [skill("docker")]), null, "bundled skills load themselves");
+    assert.equal(routeSkill("please help me", [folder("docker", "Build containers")]), null, "stopwords only");
+    assert.equal(routeSkill("go ahead", [folder("docker", "Build containers fast")]), null, "names nothing");
+    assert.equal(routeSkill("yes do it", [folder("docker", "Build containers fast")]), null, "names nothing");
   });
 });
 
