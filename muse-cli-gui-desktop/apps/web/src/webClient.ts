@@ -458,10 +458,6 @@ export class WebMuseCodeIconClient implements MuseCodeIconClient {
     return (await call<{ text: string }>("POST", "/api/polish", { text, mode })).text;
   }
 
-  async linkTitle(url: string): Promise<string> {
-    return (await call<{ title: string }>("POST", "/api/link-title", { url })).title;
-  }
-
   async subagent(sessionId: string, action: SubagentAction, subagentId: string, options?: { reason?: string; body?: string }): Promise<void> {
     await call("POST", `/api/sessions/${enc(sessionId)}/subagent`, { action, subagentId, reason: options?.reason, body: options?.body });
   }

@@ -524,15 +524,6 @@ class FakeClient implements MuseCodeIconClient {
     this.polished.push({ text, mode });
     return this.polishResult ?? text;
   }
-  titledLinks: string[] = [];
-  linkTitleResult: string | null = "Example page";
-  async linkTitle(url: string) {
-    this.titledLinks.push(url);
-    if (this.linkTitleResult === null) {
-      throw new Error("no title");
-    }
-    return this.linkTitleResult;
-  }
   diagnoses: { cwd: string; paths: string[] }[] = [];
   diagnoseResult: import("../src/types.js").DiagnosticReport = { checked: 0, skipped: [], issues: [] };
   diagnoseError: Error | null = null;
@@ -3238,18 +3229,6 @@ describe("MuseCodeIconController", () => {
     assert.ok(sent.includes("coming up") && sent.includes("just missed"), "future and recent-overdue both go");
     assert.ok(!sent.includes("long gone"), "the ancient one stays dropped");
     assert.deepEqual(controller.store.get().prefs.scheduledSends, []);
-    stop();
-  });
-
-  it("resolves link titles and stays silent when there is none", async () => {
-    const client = new FakeClient();
-    const { controller, stop } = await started(client);
-    assert.equal(await controller.linkTitle("https://example.com/"), "Example page");
-    assert.deepEqual(client.titledLinks, ["https://example.com/"]);
-    const toasts = controller.store.get().toasts.length;
-    client.linkTitleResult = null;
-    assert.equal(await controller.linkTitle("https://example.com/gone"), null);
-    assert.equal(controller.store.get().toasts.length, toasts, "a bare URL stays bare, quietly");
     stop();
   });
 

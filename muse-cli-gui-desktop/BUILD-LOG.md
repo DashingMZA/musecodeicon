@@ -944,6 +944,33 @@ its paging, the index behind that search, and the honest partial-search wording.
   tie; 530/530 pass, UI build clean.
 - **Unreleased:** committed after v3.4.2, so it needs a 3.4.3 to reach anyone.
 
+## Pasted links stay as pasted
+
+- **Reported:** pasting a link into the composer rewrote it to `[title](url)` when the fetched title
+  arrived, clobbering the prompt being written around it.
+- **Fix** (`Composer.tsx`): the lone-URL unfurl branch is gone — lone links paste exactly as copied
+  (single-line, so the code fence never claims them). URL-over-selection and code fencing are untouched.
+- **Dead stack removed with it**: `controller.linkTitle`, `client.linkTitle` (interface, web, demo),
+  `POST /api/link-title`, `linkTitle.ts`, `linkTitle.test.ts`, the route and controller cases. `isBareUrl`
+  stays for the selection branch.
+- **Tests:** UI/server/web suites green after removal (controller file 172/172, zero link-title references
+  outside history); server keeps only the 10 known Windows EPERM file/undo failures.
+- **Unreleased:** needs a 3.4.3 to reach anyone.
+
+## Queue reorder drops by midpoint, drags cannot leak
+
+- **Reported:** grabbing a queued message's grip and moving it still did not work properly.
+- **Cause.** Drops only ever meant "before the row under the pointer", so dragging a message down onto the
+  next row silently did nothing — the gold line promised a move it never made, and in a two-message queue the
+  28px end zone was the only downward path. Separately, a release outside the window leaked the drag session,
+  so the next grab double-drove against stale listeners.
+- **Fix** (`QueuedList`, new `model/queue.ts`): the pointer's half of the row decides — top half lands before,
+  bottom half after — with a matching gold line above or below each row; the drop math (`queueDropIndex`) is
+  unit-tested instead of eyeballed. The grip now captures the pointer so a release anywhere still ends the drag,
+  and cancelled gestures cancel instead of dropping.
+- **Tests:** 5 new `queue.test.ts` cases (up, down, no-op drops, end, unknown rows); UI suite 534/534.
+- **Unreleased:** needs a 3.4.3 to reach anyone.
+
 ## Unofficial notice
 
 MuseCodeIcon is an unofficial community project. Not made, endorsed, or

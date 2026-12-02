@@ -4,6 +4,7 @@ import { useApp, useController } from "../../app/context.js";
 import { useImeGuard } from "../../app/ime.js";
 import type { LocalEcho } from "../../model/fold.js";
 import { describeApproval, describeCuaBrowser, describeCuaData, describeCuaStep, plainAppText, quoteAppText } from "../../model/format.js";
+import { queueDropIndex } from "../../model/queue.js";
 import type { ApprovalChoice, ApprovalRequest, CuaCardFacts, TodoItem, UserInputAnswer, UserInputQuestion, UserInputRequest } from "../../types.js";
 import { Tip } from "../ui/overlays.js";
 import { Button, IconButton, Shortcut, Spinner, cn } from "../ui/primitives.js";
@@ -612,17 +613,24 @@ const QUEUE_REORDER_SLOP = 6;
 /** Drop after the last queued row. A queued id can never be this: they all start with "local-". */
 const QUEUE_END_DROP = "end";
 
-function queuedRowUnderPoint(x: number, y: number): string | null {
+/** The row under a drag point, and whether the pointer sits below its midpoint. */
+interface QueueHit {
+  id: string;
+  after: boolean;
+}
+
+function queuedRowUnderPoint(x: number, y: number): QueueHit | null {
   for (const node of document.elementsFromPoint(x, y)) {
     if (!(node instanceof Element)) {
       continue;
     }
     if (node.closest("[data-queue-end-drop]")) {
-      return QUEUE_END_DROP;
+      return { id: QUEUE_END_DROP, after: true };
     }
     const row = node.closest("[data-queued-id]");
     if (row instanceof HTMLElement && row.dataset.queuedId) {
-      return row.dataset.queuedId;
+      const rect = row.getBoundingClientRect();
+      return { id: row.dataset.queuedId, after: y > rect.top + rect.height / 2 };
     }
   }
   return null;
@@ -631,7 +639,7 @@ function queuedRowUnderPoint(x: number, y: number): string | null {
 export function QueuedList(props: { sessionId: string; items: LocalEcho[]; readOnly: boolean }) {
   const controller = useController();
   const [dragging, setDragging] = useState<string | null>(null);
-  const [over, setOver] = useState<string | null>(null);
+  const [over, setOver] = useState<QueueHit | null>(null);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [moving, setMoving] = useState(false);
   // The editing row can unmount under its editor (its turn starts); a dangling id must not
@@ -652,26 +660,18 @@ export function QueuedList(props: { sessionId: string; items: LocalEcho[]; readO
       () => setMoving(false),
     );
   };
-  const drop = (localId: string, beforeId: string | null) => {
+  const drop = (localId: string, hit: QueueHit | null) => {
     setDragging(null);
     setOver(null);
-    if (beforeId === localId) {
-      return;
+    const to = queueDropIndex(
+      props.items.map((e) => e.localId),
+      localId,
+      hit === null || hit.id === QUEUE_END_DROP ? null : hit.id,
+      hit?.after ?? true,
+    );
+    if (to !== null) {
+      move(localId, to);
     }
-    const from = props.items.findIndex((e) => e.localId === localId);
-    if (from < 0) {
-      return;
-    }
-    if (beforeId === null) {
-      move(localId, props.items.length - 1);
-      return;
-    }
-    const before = props.items.findIndex((e) => e.localId === beforeId);
-    if (before < 0) {
-      return;
-    }
-    // Dropping before a row below the dragged one: the removal shifts it up one.
-    move(localId, before > from ? before - 1 : before);
   };
   return (
     <div className="flex flex-col gap-1.5">
@@ -684,7 +684,8 @@ export function QueuedList(props: { sessionId: string; items: LocalEcho[]; readO
           index={index}
           reorderable={reorderable}
           dragging={dragging === echo.localId}
-          dropBefore={over === echo.localId && dragging !== null && dragging !== echo.localId}
+          dropBefore={over?.id === echo.localId && !over.after}
+          dropAfter={over?.id === echo.localId && over.after}
           onDragStart={(id) => {
             setDragging(id);
             setOver(null);
@@ -706,7 +707,7 @@ export function QueuedList(props: { sessionId: string; items: LocalEcho[]; readO
           data-queue-end-drop=""
           className={cn(
             "h-7 rounded-lg border border-dashed transition-colors duration-100",
-            over === QUEUE_END_DROP ? "border-accent bg-hover" : "border-line",
+            over?.id === QUEUE_END_DROP ? "border-accent bg-hover" : "border-line",
           )}
         />
       ) : null}
@@ -722,9 +723,10 @@ function QueuedRow(props: {
   reorderable: boolean;
   dragging: boolean;
   dropBefore: boolean;
+  dropAfter: boolean;
   onDragStart: (localId: string) => void;
-  onDragOver: (localId: string | null) => void;
-  onDrop: (localId: string, beforeId: string | null) => void;
+  onDragOver: (hit: QueueHit | null) => void;
+  onDrop: (localId: string, hit: QueueHit | null) => void;
   onDragEnd: () => void;
   onMove: (localId: string, to: number) => void;
   editing: boolean;
@@ -766,10 +768,12 @@ function QueuedRow(props: {
                 if (event.button !== 0) {
                   return;
                 }
+                const grip = event.currentTarget;
                 const localId = echo.localId;
                 const startX = event.clientX;
                 const startY = event.clientY;
                 let started = false;
+                const self = (hit: QueueHit | null) => (hit && hit.id !== localId ? hit : null);
                 const onMove = (move: globalThis.PointerEvent) => {
                   if (!started) {
                     if (Math.hypot(move.clientX - startX, move.clientY - startY) < QUEUE_REORDER_SLOP) {
@@ -778,27 +782,46 @@ function QueuedRow(props: {
                     started = true;
                     props.onDragStart(localId);
                   }
-                  props.onDragOver(queuedRowUnderPoint(move.clientX, move.clientY));
+                  props.onDragOver(self(queuedRowUnderPoint(move.clientX, move.clientY)));
                 };
-                const onUp = (up: globalThis.PointerEvent) => {
+                const cleanup = () => {
                   window.removeEventListener("pointermove", onMove);
                   window.removeEventListener("pointerup", onUp);
-                  window.removeEventListener("pointercancel", onUp);
+                  window.removeEventListener("pointercancel", onCancel);
+                  window.removeEventListener("lostpointercapture", onCancel);
+                  try {
+                    grip.releasePointerCapture(event.pointerId);
+                  } catch {
+                    // Never captured: the window listeners above already caught it.
+                  }
+                };
+                const onUp = (up: globalThis.PointerEvent) => {
+                  cleanup();
                   if (!started) {
                     return;
                   }
-                  const over = queuedRowUnderPoint(up.clientX, up.clientY);
-                  if (over === QUEUE_END_DROP) {
-                    props.onDrop(localId, null);
-                  } else if (over && over !== localId) {
-                    props.onDrop(localId, over);
-                  } else {
+                  const over = self(queuedRowUnderPoint(up.clientX, up.clientY));
+                  if (over === null) {
                     props.onDragEnd();
+                  } else {
+                    props.onDrop(localId, over);
                   }
+                };
+                const onCancel = () => {
+                  cleanup();
+                  props.onDragEnd();
                 };
                 window.addEventListener("pointermove", onMove);
                 window.addEventListener("pointerup", onUp);
-                window.addEventListener("pointercancel", onUp);
+                window.addEventListener("pointercancel", onCancel);
+                window.addEventListener("lostpointercapture", onCancel);
+                // A release outside the window must still end the drag: without capture the
+                // listeners leak and the next grab double-drives against this stale session.
+                try {
+                  grip.setPointerCapture(event.pointerId);
+                } catch {
+                  // Older engines: the window listeners above still catch the release inside.
+                }
               }}
               onKeyDown={(event: ReactKeyboardEvent<HTMLSpanElement>) => {
                 if (event.key === "ArrowUp") {
@@ -883,6 +906,10 @@ function QueuedRow(props: {
         </Tip>
       ) : null}
       </div>
+      <div
+        aria-hidden="true"
+        className={cn("mx-1 h-0.5 rounded-full transition-colors duration-100", props.dropAfter ? "bg-accent" : "bg-transparent")}
+      />
     </div>
   );
 }

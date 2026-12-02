@@ -170,8 +170,6 @@ export interface MuseCodeIconClient {
   goal(sessionId: string, action: GoalAction, objective?: string): Promise<{ turnId: string | null }>;
   /** Rewrites a draft with one cheap model call; the caller applies it or keeps typing. */
   polishText(text: string, mode: import("./types.js").PolishMode): Promise<string>;
-  /** A pasted link's page title, for unfurling; rejects when there is none to show. */
-  linkTitle(url: string): Promise<string>;
   /** A control on a `subagent` item. `body` is the message or follow-up task text. */
   subagent(sessionId: string, action: SubagentAction, subagentId: string, options?: { reason?: string; body?: string }): Promise<void>;
   /** `background` and `stop` take the tool call's item id; `stopAll` stops every background task in the session. */

@@ -101,7 +101,7 @@ Muse Code today is terminal-only (`muse`, on macOS, Linux and Windows). MuseCode
 - **Draft polish** - tighten, expand or fix the tone with one cheap model call, Undo included
 - **Live token estimate** - what the draft roughly costs, before you send it
 - **Quote-to-ask** - select transcript text and question it with one click
-- **Smart paste** - code auto-fences with language detection, URLs become links, lone links unfurl titles
+- **Smart paste** - code auto-fences with language detection, URLs over selected text become links, lone links paste exactly as copied
 - **Batch composer** - split a draft on `---` lines and fire each part into the queue in order
 - **Persistent drafts** - text and attachments survive restarts
 - **Scheduled send** - hold a prompt for later with countdown and cancel

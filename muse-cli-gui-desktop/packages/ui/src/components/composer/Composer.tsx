@@ -1038,28 +1038,7 @@ export function Composer(props: ComposerProps) {
             insert(link, s + link.length);
             return;
           }
-          // A lone URL pastes now and unfurls its title when it arrives.
-          if (!selected && isBareUrl(pasted)) {
-            insert(url, s + url.length);
-            void (async () => {
-              const title = await controller.linkTitle(url);
-              if (!title) {
-                return;
-              }
-              const current = textRef.current;
-              if (current.slice(s, s + url.length) !== url) {
-                return;
-              }
-              const linked = `[${title}](${url})`;
-              setText(current.slice(0, s) + linked + current.slice(s + url.length));
-              setHistIndex(null);
-              requestAnimationFrame(() => {
-                ref.current?.setSelectionRange(s + linked.length, s + linked.length);
-                setCaret(s + linked.length);
-              });
-            })();
-            return;
-          }
+          // A lone URL pastes exactly as copied: no title fetch, no rewrite.
           if (looksLikeCode(pasted)) {
             const fenced = fencePaste(pasted);
             insert(fenced, s + fenced.length);
