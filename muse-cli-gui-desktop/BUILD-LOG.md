@@ -999,6 +999,20 @@ its paging, the index behind that search, and the honest partial-search wording.
 - **Ships:** name-only skill routing, verbatim pasted links, midpoint queue drops with leak-proof drags, and queue-first composer and chip sends (the four sections above).
 - **Version:** 3.4.3 in all eight manifests, `Cargo.toml`, `Cargo.lock` (the app package line) and `tauri.conf.json`; changelog entry added; desktop and root README links and roadmap moved on.
 
+### v3.4.3 shipped
+
+- **Tag `v3.4.3`**, run `46900624502`: guard, desktop-windows, desktop-linux, desktop-macos, notes and
+  checksums — all six green first try, about 23 minutes end to end.
+- **16 assets**: `MuseCodeIcon_3.4.3_universal.dmg`, `MuseCodeIcon_3.4.3_universal-macos.zip`,
+  `MuseCodeIcon_universal.app.tar.gz` (+`.sig`), `MuseCodeIcon_3.4.3_x64-setup.exe` (+`.sig`) and its
+  portable zip, AppImage/deb/rpm (+`.sig`s) with the Linux portable zip, plus `latest.json` and `SHA256SUMS`.
+- **Checked after publishing, not just the job colours:** `latest.json` reports `version: 3.4.3` for all ten
+  platform keys; the downloaded `MuseCodeIcon_3.4.3_x64-setup.exe` hashes to
+  `6f513829…b610ea6c`, exactly what `SHA256SUMS` carries; the signature is the author's cert (self-signed root,
+  as documented); the release body opens with "What's new in 3.4.3" and the notes above.
+- **README** download links moved to 3.4.3 (desktop and root — the root page was still on 3.3.2) and the roadmap
+  gained a line; all in the release commit, so the tag carries them.
+
 ## Unofficial notice
 
 MuseCodeIcon is an unofficial community project. Not made, endorsed, or
