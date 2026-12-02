@@ -3254,6 +3254,60 @@ describe("skill folders", () => {
     assert.equal(short.skills.length, 0);
   });
 
+  it("indexes every skill folder once, then searches the index", async () => {
+    const { SkillIndex } = await import("../src/skillIndex.js");
+    const { mkdtemp } = await import("node:fs/promises");
+    const { tmpdir } = await import("node:os");
+    const { join } = await import("node:path");
+    const { root } = await skillTree();
+    const cacheFile = join(await mkdtemp(join(tmpdir(), "musecodeicon-index-")), "skill-index.json");
+    const index = new SkillIndex({ dirs: () => [root], cacheFile });
+    assert.equal((await index.ensure()).state, "scanning", "the first ask starts the build and returns");
+    await index.settle();
+    const ready = index.status();
+    assert.equal(ready.state, "ready");
+    assert.equal(ready.scanned, 3, "every folder was read");
+    assert.equal(ready.total, 3);
+    assert.equal(ready.complete, true);
+    const found = index.search("beta", 0, 10);
+    assert.deepEqual(found?.skills.map((s) => s.id), ["folder:beta"]);
+    assert.equal(found?.examined, 3, "a search covers folders, not one page");
+    assert.equal(found?.complete, true);
+    // A second index over the same file trusts the cache instead of reading 46,000 folders again.
+    const again = new SkillIndex({ dirs: () => [root], cacheFile });
+    const cached = await again.ensure();
+    assert.equal(cached.state, "ready");
+    assert.equal(cached.indexedAt, ready.indexedAt);
+    assert.deepEqual(again.search("alpha", 0, 10)?.skills.map((s) => s.id), ["folder:alpha"]);
+    // A different folder list makes the cached index wrong, so it is rebuilt rather than served.
+    const moved = new SkillIndex({ dirs: () => [root, join(root, "alpha")], cacheFile });
+    await moved.ensure();
+    await moved.settle();
+    assert.equal(moved.status().total, 4, "the added folder is indexed too");
+  });
+
+  it("answers a skills search from the index and says how much it read", async () => {
+    const { mkdtemp } = await import("node:fs/promises");
+    const { tmpdir } = await import("node:os");
+    const { join } = await import("node:path");
+    const { root } = await skillTree();
+    // An empty home, so this machine's own agents folder cannot join the index.
+    const home = await mkdtemp(join(tmpdir(), "musecodeicon-indexroute-"));
+    const { base } = await start(new FakeConnection(), { home, platform: process.platform });
+    await send(base, "/api/skills/folders", { path: root });
+    let status = await get(base, "/api/skills/index");
+    for (let attempt = 0; attempt < 100 && status.state !== "ready"; attempt += 1) {
+      await new Promise((done) => setTimeout(done, 20));
+      status = await get(base, "/api/skills/index");
+    }
+    assert.equal(status.state, "ready");
+    assert.equal(status.complete, true);
+    const found = await get(base, "/api/skills/search?q=beta");
+    assert.equal(found.source, "index");
+    assert.equal(found.complete, true);
+    assert.deepEqual(found.skills.map((s: { id: string }) => s.id), ["folder:beta"]);
+  });
+
   it("keeps skill folders, lists their skills, and serves their bodies", async () => {
     const { mkdtemp } = await import("node:fs/promises");
     const { tmpdir } = await import("node:os");

@@ -47,6 +47,7 @@ import { diagnoseFiles } from "./diagnostics.js";
 import { branchProblem, parseWorktreeList, worktreeDirName, type WorktreeEntry } from "./worktrees.js";
 import { isMcpName, parseMcpList, type McpServerView } from "./mcp.js";
 import { FileError, listFolder, readProjectFile, resolveInRoot, revertProjectFile, searchProjectFiles, serveProjectFile, writeProjectFile } from "./files.js";
+import { SkillIndex, type SkillIndexStatus } from "./skillIndex.js";
 import { scanSkillFolder, scanSkillPage } from "./skills.js";
 import { PathError, createDirectory, listDirectory, resolveUserPath, type DirectoryListing, type PathContext } from "./paths.js";
 import {
@@ -934,6 +935,8 @@ export class MuseCodeIconServer {
   private scheduleTimer: ReturnType<typeof setInterval> | null = null;
   private envCache: { at: number; value: EnvView } | null = null;
   private readonly skillCache = new Map<string, SkillListing>();
+  /** The whole-folder index the skills strip searches, built behind a request and cached on disk. */
+  private skillIndex: SkillIndex | null = null;
   /** Remote `$HOME` answers per SSH host, so `~` expansion costs one round trip a minute at most. */
   private readonly sshHomeCache = new Map<string, { home: string; at: number }>();
   /** The newest subscription window any host reported; `usage/changed` carries no session, so it lives here. */
@@ -1645,6 +1648,28 @@ export class MuseCodeIconServer {
       this.json(res, 200, page);
       return true;
     }
+    // Where the whole-folder index stands; asking also starts the build if there is none.
+    if (method === "GET" && path === "/api/skills/index") {
+      this.json(res, 200, (await this.skillIndexer().ensure()) satisfies SkillIndexStatus);
+      return true;
+    }
+    // A search across every folder the index read, not just the page being scrolled.
+    if (method === "GET" && path === "/api/skills/search") {
+      const offset = Math.max(0, Number(url.searchParams.get("offset") ?? "0") || 0);
+      const limit = Math.min(500, Math.max(1, Number(url.searchParams.get("limit") ?? "200") || 200));
+      const query = url.searchParams.get("q") ?? "";
+      const index = this.skillIndexer();
+      const status = await index.ensure();
+      const found = index.search(query, offset, limit);
+      if (found) {
+        this.json(res, 200, { ...found, capped: false, source: "index", state: status.state });
+        return true;
+      }
+      // Nothing built yet: answer from the folders themselves and say so, rather than looking empty.
+      const page = await scanSkillPage(this.skillScanDirs(), offset, limit, query);
+      this.json(res, 200, { ...page, complete: !page.capped, indexedAt: null, source: "scan", state: status.state });
+      return true;
+    }
     if (method === "GET" && path === "/api/slash") {
       const listing = await this.listSkills(normalizeCwd(url.searchParams.get("cwd") ?? ""), url.searchParams.get("sessionId"));
       this.json(res, 200, { skills: listing.skills, error: listing.error, folders: listing.folders });
@@ -1774,6 +1799,7 @@ export class MuseCodeIconServer {
       }
       const folders = this.store.setSkillFolders([...this.store.getSkillFolders(), local]);
       this.skillCache.clear();
+      this.skillIndex?.invalidate();
       this.json(res, 200, { ...(await this.skillFoldersView()), folders });
       return true;
     }
@@ -1781,6 +1807,7 @@ export class MuseCodeIconServer {
       const raw = (url.searchParams.get("path") ?? "").trim();
       const folders = this.store.setSkillFolders(this.store.getSkillFolders().filter((folder) => folder !== raw));
       this.skillCache.clear();
+      this.skillIndex?.invalidate();
       this.json(res, 200, { ...(await this.skillFoldersView()), folders });
       return true;
     }
@@ -2944,6 +2971,15 @@ export class MuseCodeIconServer {
   private skillScanDirs(): string[] {
     const home = this.options.home ?? homedir();
     return [join(home, ".agents", "skills"), ...this.store.getSkillFolders()];
+  }
+
+  /** The skill index, made on first use: reading 46,000 folders is only worth it once someone searches. */
+  private skillIndexer(): SkillIndex {
+    this.skillIndex ??= new SkillIndex({
+      dirs: () => this.skillScanDirs(),
+      cacheFile: this.options.dataDir === ":memory:" ? null : join(this.options.dataDir, "skill-index.json"),
+    });
+    return this.skillIndex;
   }
 
   /** The skills settings page's data: kept folders plus what the shared agents folder holds. */

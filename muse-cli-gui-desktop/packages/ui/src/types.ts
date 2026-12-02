@@ -417,6 +417,31 @@ export interface SkillPageView {
   capped: boolean;
 }
 
+/**
+ * One page of skill matches across every folder, from the whole-folder index or from a scan while it
+ * is still being built. `examined` and `total` are folders, so a count can say what it covers.
+ */
+export interface SkillSearchView extends SkillPageView {
+  /** True when every folder on disk was read, so a short answer is the whole answer. */
+  complete: boolean;
+  /** When the index was built; null when this page was read straight from the folders. */
+  indexedAt: number | null;
+  source: "index" | "scan";
+  /** `scanning` while a build runs behind the answer. */
+  state: "idle" | "scanning" | "ready";
+}
+
+/** Where the whole-folder skill index stands, and where its cache lives. */
+export interface SkillIndexStatusView {
+  state: "idle" | "scanning" | "ready";
+  scanned: number;
+  total: number;
+  complete: boolean;
+  indexedAt: number | null;
+  cacheFile: string | null;
+  error: string | null;
+}
+
 /** The skills for one workspace; `error` says why the list is empty when loading failed. */
 export interface SkillCatalog {
   skills: SkillEntry[];

@@ -287,6 +287,24 @@ class FakeClient implements MuseCodeIconClient {
   skillScan: import("../src/types.js").SkillFolderScan | null = null;
   /** Every paged skill request the controller forwarded, so a test can see the offsets. */
   skillPages: Array<{ offset: number; q: string }> = [];
+  /** Every index search the controller forwarded. */
+  skillSearches: Array<{ offset: number; q: string }> = [];
+  async searchSkills(offset: number, q: string) {
+    this.skillSearches.push({ offset, q });
+    const page = { skills: offset === 0 ? this.skills : [], total: this.skills.length, next: null, examined: this.skills.length, capped: false };
+    return { ...page, complete: true, indexedAt: Date.now(), source: "index" as const, state: "ready" as const };
+  }
+  async skillIndexStatus() {
+    return {
+      state: "ready" as const,
+      scanned: this.skills.length,
+      total: this.skills.length,
+      complete: true,
+      indexedAt: Date.now(),
+      cacheFile: null,
+      error: null,
+    };
+  }
   async listSkillPage(_cwd: string, offset: number, q: string) {
     this.skillPages.push({ offset, q });
     return { skills: offset === 0 ? this.skills : [], total: this.skills.length, next: null, examined: this.skills.length, capped: false };

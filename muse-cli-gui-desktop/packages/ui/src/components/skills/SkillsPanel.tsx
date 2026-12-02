@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { useApp, useController } from "../../app/context.js";
 import { errorMessage } from "../../client.js";
 import { seedTone } from "../../model/fileicons.js";
-import type { SkillEntry } from "../../types.js";
+import type { SkillEntry, SkillSearchView } from "../../types.js";
 import { PuzzlePieceIcon, TrashIcon } from "../ui/icons.js";
 import { Button, cn } from "../ui/primitives.js";
 
@@ -113,6 +113,9 @@ export function WorkspaceSkills(props: { sessionId: string; cwd: string; onPick:
   const [examined, setExamined] = useState(0);
   /** True when the scan stopped at its folder budget with folders left unread. */
   const [capped, setCapped] = useState(false);
+  /** Where a search's answer came from, and whether the index behind it was still building. */
+  const [source, setSource] = useState<SkillSearchView["source"] | null>(null);
+  const [indexState, setIndexState] = useState<SkillSearchView["state"] | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const sentinel = useRef<HTMLLIElement>(null);
@@ -125,12 +128,19 @@ export function WorkspaceSkills(props: { sessionId: string; cwd: string; onPick:
       busy.current = true;
       setLoading(true);
       try {
-        const page = await controller.skillPage(props.cwd, offset, query);
+        // Browsing reads a page of folders; a search asks the index, which covers every folder it read.
+        const page =
+          query === "" ? await controller.skillPage(props.cwd, offset, query) : await controller.searchSkills(offset, query);
         setSkills((previous) => (offset === 0 ? page.skills : [...previous, ...page.skills]));
         setTotal(page.total);
         setNext(page.next);
         setExamined((previous) => (offset === 0 ? page.examined : previous + page.examined));
         setCapped(page.capped);
+        if (query !== "") {
+          const search = page as SkillSearchView;
+          setSource(search.source);
+          setIndexState(search.state);
+        }
         setError(null);
       } catch (caught) {
         setError(errorMessage(caught));
@@ -148,9 +158,15 @@ export function WorkspaceSkills(props: { sessionId: string; cwd: string; onPick:
     setNext(0);
     setExamined(0);
     setCapped(false);
+    setSource(null);
+    setIndexState(null);
     setError(null);
     void load(0);
   }, [load]);
+  // Opening the strip is what starts the index build on a fresh install; it runs behind this list.
+  useEffect(() => {
+    void controller.skillIndexStatus().catch(() => undefined);
+  }, [controller]);
   // The next page is asked for when the end of the list comes into view.
   useEffect(() => {
     const node = sentinel.current;
@@ -199,6 +215,11 @@ export function WorkspaceSkills(props: { sessionId: string; cwd: string; onPick:
               total === null ? "…" : total.toLocaleString()
             } folders searched`}
       </p>
+      {query !== "" && indexState === "scanning" ? (
+        <p className="px-2 pb-1 text-2xs text-subtle">
+          The skill index is still being built, so this search read the folders directly.
+        </p>
+      ) : null}
       {query !== "" && capped && unscanned > 0 ? (
         // The scan budget is real: a folder it never opened could hold a match, so say so plainly.
         <p className="px-2 pb-1 text-2xs text-warn-text">

@@ -3249,6 +3249,16 @@ export class MuseCodeIconController {
     return this.client.listSkillPage(cwd, offset, q);
   }
 
+  /** Matches across the whole-folder index; the answer says how much of the folder it covered. */
+  searchSkills(offset: number, q: string): Promise<import("../types.js").SkillSearchView> {
+    return this.client.searchSkills(offset, q);
+  }
+
+  /** Where the index stands; calling it is what starts the build after a fresh start. */
+  skillIndexStatus(): Promise<import("../types.js").SkillIndexStatusView> {
+    return this.client.skillIndexStatus();
+  }
+
   private setSkills(cwd: string, next: SkillsState): void {
     this.update((s) => ({ ...s, skills: { ...s.skills, [cwd]: next } }));
   }

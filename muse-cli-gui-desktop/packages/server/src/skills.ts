@@ -141,7 +141,7 @@ export async function scanSkillPage(
   };
 }
 
-function firstSentence(text: string): string | null {
+export function firstSentence(text: string): string | null {
   const clean = text.replace(/\s+/g, " ").trim();
   if (!clean) {
     return null;

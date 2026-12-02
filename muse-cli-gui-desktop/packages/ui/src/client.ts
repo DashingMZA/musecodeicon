@@ -22,7 +22,9 @@ import type {
   SessionSummary,
   SkillCatalog,
   SkillFoldersView,
+  SkillIndexStatusView,
   SkillPageView,
+  SkillSearchView,
   SubagentAction,
   TaskAction,
   TitleSettings,
@@ -155,6 +157,10 @@ export interface MuseCodeIconClient {
   listSkills(cwd: string, sessionId?: string): Promise<SkillCatalog>;
   /** One page of every skill folder on this machine, so the picker can scroll past the first thousand. */
   listSkillPage(cwd: string, offset: number, q: string): Promise<SkillPageView>;
+  /** Matches across the whole-folder index, or from a scan while the index is being built. */
+  searchSkills(offset: number, q: string): Promise<SkillSearchView>;
+  /** Where the index stands; asking starts a build when there is none. */
+  skillIndexStatus(): Promise<SkillIndexStatusView>;
   /** The full instructions of a skill, without its frontmatter. */
   skillBody(cwd: string, skillId: string): Promise<string>;
   openFolder(cwd: string, target: "files" | "editor"): Promise<void>;

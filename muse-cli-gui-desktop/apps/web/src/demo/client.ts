@@ -693,6 +693,15 @@ export class DemoClient implements MuseCodeIconClient {
     return side.summary;
   }
 
+  /** The demo's two skills behind a stand-in index, so the strip searches it rather than a page. */
+  async searchSkills(offset: number, q: string) {
+    const page = await this.listSkillPage("", offset, q);
+    return { ...page, complete: true, indexedAt: Date.now(), source: "index" as const, state: "ready" as const };
+  }
+  async skillIndexStatus() {
+    const all = (await this.listSkills()).skills;
+    return { state: "ready" as const, scanned: all.length, total: all.length, complete: true, indexedAt: Date.now(), cacheFile: null, error: null };
+  }
   /** The demo's two skills, in one page and never truncated. */
   async listSkillPage(_cwd: string, offset: number, q: string) {
     const all = (await this.listSkills()).skills;

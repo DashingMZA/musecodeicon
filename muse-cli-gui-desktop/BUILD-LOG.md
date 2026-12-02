@@ -827,6 +827,39 @@ in the colour pass; all fixed here, none of them in the published v3.4.0 build.
   searched`, the warning sentence, `End of matches in 1 folder`; and for nothing found, `No match for "zzz" in
   2 folders searched`.
 
+### A skill index, so one search covers all 45,968 at once
+
+- **Why the paged scan was not enough for search.** Slicing folders per request keeps browsing cheap, but
+  a search still had to stop at 20,000 folders so it could answer in about 90 ms — a real limit on a folder
+  that holds 45,968. Reading every SKILL.md once, in the background, is the only way to answer a question
+  about all of them instantly.
+- **`packages/server/src/skillIndex.ts`.** `SkillIndex` lists every folder once and reads each SKILL.md with
+  sixteen readers in flight, keeping folder order by writing into a slot per entry. The finished index is
+  published in a single assignment, so a reader never sees a half-built one, and it is written atomically
+  (temp file, then rename) to `<data dir>/skill-index.json` — nothing on disk if the server was started with
+  `:memory:`. The cache is trusted for fifteen minutes; after that, or when the folder list changes, the next
+  ask rebuilds it behind the request while the old copy keeps answering.
+- **Endpoints.** `GET /api/skills/index` reports `state`, `scanned`, `total`, `complete`, `indexedAt` and the
+  cache path, and *asking starts the build*, so a fresh install pays for the scan only when someone opens the
+  strip. `GET /api/skills/search?q=&offset=&limit=` pages through matches across the whole index; with
+  nothing built yet it answers from a live scan and says `source: "scan"` instead of pretending.
+- **Measured on this machine** (45,968 folders, through the built module): indexed in **2.4 s**, with
+  `scanned: 45968`, `total: 45968`, `complete: true`; the cache is **26.1 MB** and a second start read it in
+  **109 ms**. `mcd-event-radar` matched once across all 45,968 folders, `zzzznotathing` matched nothing with
+  `complete: true`, and `security` returned its 200 (the page size) with `next: 200`.
+- **The strip's labels are the same ones, now over the whole folder.** A search reads
+  `1 match in 45,968 of 45,968 folders searched` with no caveat, because the index really did read them; a
+  partial index says `45,000 of 45,968` and keeps the truncation note. While a build is in flight the strip
+  adds `The skill index is still being built, so this search read the folders directly.` Browsing still pages
+  `/api/skills/page`, and the badge still shows the on-disk total from the catalog scan.
+- **Tests:** two more server tests — one drives `SkillIndex` over a temp tree (build, search, cache
+  round-trip on a second instance, rebuild when a folder is added), one drives the routes (status polls to
+  `ready`, then a search answering `source: "index"`, `complete: true`). Server 281 with the same 10 Windows
+  `EPERM` failures and 1 skip; UI 529/529; both packages typecheck.
+- **Seen on screen** (demo, standing in for the index): `1 match in 2 of 2 folders searched`, `End of matches
+  in 2 folders`, `No match for "qqq" in 2 folders searched`, and browsing unchanged at `2 of 2 skills`. The
+  45,968-folder index was measured through the module, not by opening the real strip.
+
 ## Unofficial notice
 
 MuseCodeIcon is an unofficial community project. Not made, endorsed, or
