@@ -894,6 +894,22 @@ its paging, the index behind that search, and the honest partial-search wording.
 - **README** download links moved to 3.4.1 and the roadmap gained a line; both were in the release commit, so
   the tag carries them.
 
+## v3.4.2 — the skills badge counts every folder
+
+- **Reported:** the badge beside Skills still read 968 on a machine holding 45,968 skill folders.
+- **Cause:** it showed the folder scan's total only when that scan reported itself as *capped*, and fell
+  back to the loaded list's length otherwise — and 968 is exactly that length after 32 duplicate frontmatter
+  names were dropped.
+- **Fix** (`c120d24`): the badge uses the scanned folder total whenever the server reports one, whatever the
+  truncation flag says, and the tooltip carries the loaded count ("45,968 skill folders scanned on this
+  machine; 968 loaded into this list so far"). It only falls back to the list length when there is no folder
+  scan at all, as in the demo.
+- **Seen on screen** (demo, with a stubbed scan of 45,968 and a two-skill list): badge `45,968` and that
+  tooltip, then the stub removed and the badge back to `2` with no tooltip. UI build clean, 529/529.
+- **Version:** 3.4.2 in all eight manifests, `Cargo.toml`, `Cargo.lock` (the app package line, not the
+  `async-lock 3.4.2` dependency that already carried that number) and `tauri.conf.json`; changelog entry
+  added; README links and roadmap moved on.
+
 ## Unofficial notice
 
 MuseCodeIcon is an unofficial community project. Not made, endorsed, or

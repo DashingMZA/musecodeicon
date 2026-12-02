@@ -9,6 +9,10 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: readonly ChangelogEntry[] = [
   {
+    "version": "3.4.2",
+    "body": "### Fixed\n\n- **The skills count shows every folder again.** The badge beside Skills fell back to the length of the loaded list, so a folder of 45,968 skills whose names deduplicate to 968 showed 968. It now shows the folders scanned on this machine, and the tooltip says how many of them are loaded into the list so far."
+  },
+  {
     "version": "3.4.1",
     "body": "### New\n\n- **Search every skill on the machine.** The skills strip's search reads an index of all 45,968 folders: they are read once in the background (2.4 s here), cached on disk, and searched whole, so a match 45,000 folders in is found as fast as the first. The count says how many folders it read, and while the index is still building the strip says it read the folders directly.\n- **Scroll through all of them.** The picker pages 200 at a time as its end comes into view, and the badge shows the machine's real count instead of the slice the composer holds.\n\n### Fixed\n\n- **Window restore on a scaled display.** The size was saved in physical pixels and placed as logical ones, so at 150% scale the window reopened in the wrong place or clamped to a screen it was not on.\n- **A maximized window reopening small.** Closing a maximized window saved `maximized: false` once the window was gone; a window that will not report its state now writes nothing.\n- **One colour per model.** The usage breakdown keyed models by name while the picker keyed them by id, so one model could wear two colours; both key on the id now, and the composer tints moved to the shared 600 shades."
   },
