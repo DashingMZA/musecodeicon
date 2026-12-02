@@ -880,6 +880,20 @@ its paging, the index behind that search, and the honest partial-search wording.
 - **Verification before tagging:** UI build clean, 529/529 including the changelog-in-step test; server build
   clean, 281 tests with the same 10 Windows `EPERM` failures and 1 skip.
 
+### v3.4.1 shipped
+
+- **Tag `v3.4.1`**, run `46785195725`: guard, desktop-windows, desktop-linux, desktop-macos, notes and
+  checksums — all six green, the Windows build in about 13 minutes, the whole run about 18.
+- **16 assets**: `MuseCodeIcon_3.4.1_universal.dmg`, `MuseCodeIcon_3.4.1_universal-macos.zip`,
+  `MuseCodeIcon_universal.app.tar.gz` (+`.sig`), `MuseCodeIcon_3.4.1_x64-setup.exe` (+`.sig`) and its
+  portable zip, AppImage/deb/rpm (+`.sig`s) with the Linux portable zip, plus `latest.json` and `SHA256SUMS`.
+- **Checked after publishing, not just the job colours:** `latest.json` reports `version: 3.4.1` for all ten
+  platform keys; the downloaded `MuseCodeIcon_3.4.1_x64-setup.exe` hashes to
+  `18cb0132…761955`, exactly what `SHA256SUMS` carries; the release body opens with "What's new in 3.4.1" and
+  the notes above.
+- **README** download links moved to 3.4.1 and the roadmap gained a line; both were in the release commit, so
+  the tag carries them.
+
 ## Unofficial notice
 
 MuseCodeIcon is an unofficial community project. Not made, endorsed, or
