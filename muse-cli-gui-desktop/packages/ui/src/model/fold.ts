@@ -51,6 +51,8 @@ export interface LocalEcho {
   disposition: "sending" | "started" | "queued" | "steered";
   createdAt: number;
   attachments?: EchoAttachment[];
+  /** Queued locally, not yet handed to the server: the stream must not match it away. */
+  pendingSend?: boolean;
 }
 
 /** One model call's usage, from its `session/tokenUsage` event. */
@@ -442,7 +444,7 @@ function matchEcho(draft: Draft, item: MspItem): void {
     (e) => e.turnId !== null && (e.turnId === item.turnId || e.turnId === item.commandId) && texts.has(normalizeText(e.text)),
   );
   if (index < 0) {
-    index = echoes.findIndex((e) => texts.has(normalizeText(e.text)));
+    index = echoes.findIndex((e) => !e.pendingSend && texts.has(normalizeText(e.text)));
   }
   if (index >= 0) {
     draft.removeEcho(index);

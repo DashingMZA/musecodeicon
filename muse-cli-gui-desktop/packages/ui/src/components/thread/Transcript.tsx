@@ -901,7 +901,7 @@ function PromptBubble(props: { item: MspItem; sentAt: number | null; files?: Att
     if (!clean) {
       return;
     }
-    if (await controller.send(clean)) {
+    if (await controller.send(clean, { sessionId: props.sessionId })) {
       setEditing(false);
     }
   };

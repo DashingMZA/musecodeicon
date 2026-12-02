@@ -312,7 +312,7 @@ export function Composer(props: ComposerProps) {
     stash.current = "";
     setSnippet(null);
   }, [draftKey]);
-  // A prompt that failed to send from another composer (the new-thread screen) comes back here.
+  // A prompt that failed to send comes back here: from the new-thread screen, or a queued send that never went.
   const handoff = useApp((s) => (s.draftHandoff?.key === draftKey ? s.draftHandoff : null));
   useEffect(() => {
     if (handoff) {
@@ -322,6 +322,8 @@ export function Composer(props: ComposerProps) {
         if (handed.attachments?.length) {
           setFiles(restoreFiles(handed.attachments, handed.previews ?? []));
         }
+        // Restored text must send again: the consume marker still names this draft.
+        consumedRef.current = null;
       }
     }
   }, [handoff, draftKey, controller, setText]);
@@ -533,6 +535,19 @@ export function Composer(props: ComposerProps) {
     // so utterances cannot land in the cleared draft.
     stopSpeech();
     stopDictation();
+    if (sessionId) {
+      // Queued first: the echo lands now, mentions resolve and delivery follows in the
+      // background, and the destination was captured above — switching threads cannot
+      // retarget it. A failure hands the text back through the draft handoff above.
+      void controller.queueSend(sessionId, value, {
+        cwd,
+        steer,
+        attachments: outgoing.map(toOutgoing),
+        previews: outgoing.map(toPreview),
+        displayText: value,
+      });
+      return;
+    }
     // @file mentions, @file#symbol pins and bare paths named in the prompt resolve
     // to fenced context on the wire; the echo keeps what was typed. Unreadable
     // paths stay literal so nothing is ever lost.

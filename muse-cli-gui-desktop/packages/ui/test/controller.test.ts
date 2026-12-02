@@ -3016,6 +3016,143 @@ describe("MuseCodeIconController", () => {
     stop();
   });
 
+  it("queues the send instantly and delivers where it began", async () => {
+    const client = new FakeClient();
+    client.listSessions = async () => [SESSION, { ...SESSION, sessionId: "s2", title: "Other" }];
+    const { controller, stop } = await started(client);
+    let release!: () => void;
+    const gate = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    const sendTurn = client.sendTurn.bind(client);
+    client.sendTurn = (async (...args: Parameters<typeof client.sendTurn>) => {
+      await gate;
+      return sendTurn(...args);
+    }) as typeof client.sendTurn;
+    const done = controller.queueSend("s1", "hello from s1", { cwd: "/work/app" });
+    assert.ok(
+      controller.store.get().threads["s1"]!.fold.echoes.some((e) => e.text === "hello from s1"),
+      "the echo lands before any await",
+    );
+    controller.openThread("s2");
+    release();
+    assert.equal(await done, true);
+    assert.equal(client.sent.at(-1)?.sessionId, "s1", "the switch mid-flight changes nothing");
+    assert.equal(client.sent.at(-1)?.displayText, "hello from s1");
+    assert.equal(controller.store.get().threads["s2"]?.fold.echoes.length ?? 0, 0, "the new thread stays clean");
+    stop();
+  });
+
+  it("shows the queued row while a turn runs", async () => {
+    const client = new FakeClient();
+    client.transcript = async () => load({ msp: { status: "running", activeTurnId: "t1", modelId: null, approvalMode: null, workspaceRoot: null, turnCount: 3 } });
+    client.sendResult = async () => ({ turnId: "t2", disposition: "queued" });
+    const { controller, stop } = await started(client);
+    const done = controller.queueSend("s1", "behind the turn", { cwd: "/work/app" });
+    assert.equal(controller.store.get().threads["s1"]!.fold.echoes.at(-1)?.disposition, "queued");
+    assert.equal(await done, true);
+    assert.equal(client.sent.at(-1)?.ifBusy, "queue");
+    stop();
+  });
+
+  it("sends rapid queueSends in order, and double submits once", async () => {
+    const client = new FakeClient();
+    const { controller, stop } = await started(client);
+    const first = controller.queueSend("s1", "one", { cwd: "/work/app" });
+    const second = controller.queueSend("s1", "two", { cwd: "/work/app" });
+    const dup = controller.queueSend("s1", "two", { cwd: "/work/app" });
+    assert.deepEqual(
+      controller.store.get().threads["s1"]!.fold.echoes.map((e) => e.text),
+      ["one", "two"],
+      "the duplicate leaves no second echo",
+    );
+    assert.deepEqual([await first, await second, await dup], [true, true, true]);
+    assert.deepEqual(client.sent.map((s) => s.displayText ?? s.text), ["one", "two"]);
+    stop();
+  });
+
+  it("hands the text back when a queued send fails", async () => {
+    const client = new FakeClient();
+    const { controller, stop } = await started(client);
+    client.sendTurn = (async () => {
+      throw new Error("daemon away");
+    }) as typeof client.sendTurn;
+    assert.equal(await controller.queueSend("s1", "hello again", { cwd: "/work/app" }), false);
+    assert.equal(controller.store.get().threads["s1"]!.fold.echoes.some((e) => e.text === "hello again"), false, "no orphan echo");
+    assert.equal(controller.store.get().draftHandoff?.key, "s1");
+    assert.equal(controller.store.get().draftHandoff?.text, "hello again");
+    assert.equal(controller.store.get().toasts.at(-1)?.title, "Message not sent");
+    stop();
+  });
+
+  it("skips delivery when the queued echo was lifted first", async () => {
+    const client = new FakeClient();
+    const { controller, stop } = await started(client);
+    let release!: () => void;
+    const gate = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    const sendTurn = client.sendTurn.bind(client);
+    client.sendTurn = (async (...args: Parameters<typeof client.sendTurn>) => {
+      await gate;
+      return sendTurn(...args);
+    }) as typeof client.sendTurn;
+    const done = controller.queueSend("s1", "lift me", { cwd: "/work/app" });
+    const echo = controller.store.get().threads["s1"]!.fold.echoes.find((e) => e.text === "lift me")!;
+    await controller.unqueue("s1", echo);
+    release();
+    assert.equal(await done, true, "taken by the reorder path, nothing left to do");
+    assert.equal(client.sent.length, 0, "no duplicate send");
+    stop();
+  });
+
+  it("skips when the queued echo lifts mid-send", async () => {
+    const client = new FakeClient();
+    client.skills = [
+      {
+        id: "folder:docker",
+        name: "docker",
+        displayName: "docker",
+        description: "Build and run containers",
+        shortDescription: null,
+        scope: "folder",
+        activation: "user-invocable-only",
+      },
+    ];
+    let release!: () => void;
+    const gate = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    const body = client.skillBody.bind(client);
+    client.skillBody = (async (...args: [string, string]) => {
+      await gate;
+      return body(...args);
+    }) as typeof client.skillBody;
+    const { controller, stop } = await started(client);
+    await controller.loadSkills("/work/app");
+    const done = controller.queueSend("s1", "rebuild the docker images", { cwd: "/work/app" });
+    await settle();
+    await settle();
+    const echo = controller.store.get().threads["s1"]!.fold.echoes.find((e) => e.text.includes("rebuild the docker"))!;
+    await controller.unqueue("s1", echo);
+    release();
+    assert.equal(await done, true);
+    assert.equal(client.sent.length, 0, "the lifted row never sends");
+    stop();
+  });
+
+  it("delivers a send onto its queued echo instead of doubling it", async () => {
+    const client = new FakeClient();
+    const { controller, stop } = await started(client);
+    const done = controller.queueSend("s1", "single echo", { cwd: "/work/app" });
+    assert.equal(await done, true);
+    assert.deepEqual(
+      controller.store.get().threads["s1"]!.fold.echoes.map((e) => e.text),
+      ["single echo"],
+    );
+    stop();
+  });
+
   it("installs Muse, then takes the re-probed environment", async () => {
     const client = new FakeClient();
     const { controller, stop } = await started(client);

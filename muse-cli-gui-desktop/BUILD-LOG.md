@@ -971,6 +971,27 @@ its paging, the index behind that search, and the honest partial-search wording.
 - **Tests:** 5 new `queue.test.ts` cases (up, down, no-op drops, end, unknown rows); UI suite 534/534.
 - **Unreleased:** needs a 3.4.3 to reach anyone.
 
+## Composer sends queue first, then deliver
+
+- **Reported:** switching threads right after sending could land the message in the new thread instead of the
+  one it was sent from — still seen on 3.3.3, which already pins every send path at send time.
+- **Audit:** every `send`/`deliver`/`sendToThread` path resolves its destination synchronously or from a pinned
+  id (composer, chips, review, batch, scheduled, edits, retries, slash, shell, skill, goal); the only unpinned
+  call was message-edit save, which can only be clicked while viewing its own thread — now pinned too. No live
+  leak found on current code, but any future route-read-after-await would reopen the class.
+- **Fix** (`controller.queueSend`, Composer): thread-view submits enqueue synchronously — the echo lands before
+  the call returns — and deliver in the background in submit order down a per-thread chain. The destination is
+  captured at submit, so thread switches cannot retarget it; mention reads moved into the job with the pinned
+  cwd. New-thread sends keep the direct path.
+- **Echo adoption** (`sendToThread`, `fold.matchEcho`): delivery adopts its queued echo by id instead of adding
+  a row; a row lifted first (edit, reorder, send-now) skips delivery instead of double-sending; not-yet-sent
+  echoes are invisible to stream matching and survive reloads. Failures hand text and files back to the thread's
+  composer.
+- **Tests:** 7 new controller cases (instant queue + mid-flight switch, queued-behind-running, FIFO +
+  double-submit, failure handoff, pre/mid-send lift, no-double-echo) and 1 fold case; UI 542/542, web 69/69,
+  server unchanged (10 known EPERM).
+- **Unreleased:** needs a 3.4.3 to reach anyone.
+
 ## Unofficial notice
 
 MuseCodeIcon is an unofficial community project. Not made, endorsed, or

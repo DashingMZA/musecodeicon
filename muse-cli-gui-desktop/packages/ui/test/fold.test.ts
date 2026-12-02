@@ -304,6 +304,20 @@ describe("thread fold against a real muse transcript", () => {
     assert.equal(raced.echoes.length, 0, "an echo whose prompt already landed is dropped on ack");
   });
 
+  it("leaves a not-yet-sent echo alone when an older prompt shares its text", () => {
+    const landed = {
+      method: "item/completed",
+      params: { item: { itemId: "u1", kind: "userMessage", status: "completed", revision: 1, turnId: "t0", text: "continue" } },
+    } as const;
+    let pending = addEcho(emptyFold(), { localId: "l1", text: "continue", turnId: null, disposition: "queued", createdAt: 1, pendingSend: true });
+    pending = applyEvent(pending, landed);
+    assert.equal(pending.echoes.length, 1, "the stream cannot claim a prompt the server never saw");
+
+    let plain = addEcho(emptyFold(), { localId: "l2", text: "continue", turnId: null, disposition: "sending", createdAt: 1 });
+    plain = applyEvent(plain, landed);
+    assert.equal(plain.echoes.length, 0, "an ordinary unacked echo still matches by text");
+  });
+
   it("clears a slash turn's echo once a revision carries the shown text, or once its turn finishes", () => {
     let fold = addEcho(emptyFold(), { localId: "l1", text: "/plan tidy", turnId: null, disposition: "sending", createdAt: 1 });
     // The live start carries only the instructions the model got.

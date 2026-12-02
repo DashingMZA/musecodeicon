@@ -25,6 +25,7 @@ import { withSettled } from "./changes.js";
 import { describeTool, modelDisplayName, type RevertStep } from "./format.js";
 import { fileKey, fileTarget, type LineRange } from "./files.js";
 import { goalPrompt } from "./goal.js";
+import { buildMentionContext, extractBarePaths, extractMentions, splitMentionRef } from "./mentions.js";
 import { isSshPath } from "./paths.js";
 import {
   INIT_PROMPT,
@@ -207,6 +208,8 @@ interface TurnDelivery {
   sessionId?: string;
   /** Start the new thread here when no thread is bound, pinned at send time for the same reason. */
   newThreadCwd?: string | null;
+  /** Adopt this queued echo for the send instead of adding a second row. */
+  echoId?: string;
 }
 
 export interface SendOptions extends TurnDelivery {
@@ -305,6 +308,8 @@ export class MuseCodeIconController {
   private toastSeq = 0;
   /** Armed one-shot sends by id; cancelled on dispose or when the send is cancelled. */
   private readonly sendTimers = new Map<string, unknown>();
+  /** Queued composer sends drain in submit order, one thread at a time. */
+  private readonly sendChains = new Map<string, Promise<boolean>>();
   private sendSeq = 0;
   /** Bumped by every title-settings request, so only the latest completion or rollback lands. */
   private titleSettingsRev = 0;
@@ -1237,6 +1242,7 @@ export class MuseCodeIconController {
             displayText: auto.displayText,
             sessionId: bound ?? undefined,
             newThreadCwd: newCwd,
+            echoId: options.echoId,
           });
         }
       }
@@ -1251,7 +1257,173 @@ export class MuseCodeIconController {
       displayText: options.displayText ?? trimmed,
       sessionId: bound ?? undefined,
       newThreadCwd: newCwd,
+      echoId: options.echoId,
     });
+  }
+
+  /**
+   * The composer's send: the message queues in its thread synchronously — visible before this
+   * returns — and delivers in the background in submit order. The destination is captured here,
+   * so switching threads mid-send cannot retarget it; a failure hands the text back to the
+   * thread's composer instead of vanishing. Resolves like `send`.
+   */
+  queueSend(
+    sessionId: string,
+    text: string,
+    options: {
+      cwd: string | null;
+      steer?: boolean;
+      attachments?: OutgoingAttachment[];
+      previews?: EchoAttachment[];
+      displayText?: string;
+    },
+  ): Promise<boolean> {
+    const trimmed = text.trim();
+    const files = options.attachments ?? [];
+    if (!trimmed && files.length === 0) {
+      return Promise.resolve(false);
+    }
+    const thread = this.state.threads[sessionId];
+    if (!thread) {
+      return Promise.resolve(false);
+    }
+    if (thread.readOnly) {
+      this.toast("info", "This thread is read-only here", thread.readOnlyReason ?? "Another Muse session has it open.");
+      this.restoreQueuedText(sessionId, trimmed, options.attachments, options.previews);
+      return Promise.resolve(false);
+    }
+    const displayText = options.displayText ?? trimmed;
+    const key = this.sendKey(sessionId, trimmed, { displayText, attachments: options.attachments, steer: options.steer });
+    if (this.inflightSends.has(key)) {
+      return Promise.resolve(true);
+    }
+    this.inflightSends.add(key);
+    const running = thread.fold.activeTurnId !== null;
+    const echo: LocalEcho = {
+      localId: nextLocalId(),
+      text: displayText,
+      turnId: null,
+      disposition: running ? (options.steer ? "steered" : "queued") : "sending",
+      createdAt: this.platform.now(),
+      ...(options.previews?.length ? { attachments: options.previews } : {}),
+      pendingSend: true,
+    };
+    this.patchFold(sessionId, (f) => addEcho(f, echo));
+    const job = {
+      sessionId,
+      localId: echo.localId,
+      trimmed,
+      displayText,
+      cwd: options.cwd,
+      steer: options.steer,
+      attachments: options.attachments,
+      previews: options.previews,
+    };
+    const prev = this.sendChains.get(sessionId) ?? Promise.resolve(true);
+    const run = async (): Promise<boolean> => {
+      try {
+        return await this.deliverQueued(job);
+      } finally {
+        this.inflightSends.delete(key);
+        if (this.sendChains.get(sessionId) === mine) {
+          this.sendChains.delete(sessionId);
+        }
+      }
+    };
+    const mine = prev.then(run, run);
+    this.sendChains.set(sessionId, mine);
+    return mine;
+  }
+
+  /** Sends one queued composer message: skipped when its row already went again elsewhere. */
+  private async deliverQueued(job: {
+    sessionId: string;
+    localId: string;
+    trimmed: string;
+    displayText: string;
+    cwd: string | null;
+    steer?: boolean;
+    attachments?: OutgoingAttachment[];
+    previews?: EchoAttachment[];
+  }): Promise<boolean> {
+    try {
+      const thread = this.state.threads[job.sessionId];
+      if (!thread) {
+        this.restoreQueuedText(job.sessionId, job.trimmed, job.attachments, job.previews);
+        return false;
+      }
+      if (!thread.fold.echoes.some((e) => e.localId === job.localId)) {
+        return true;
+      }
+      const full = await this.withMentionContext(job.trimmed, job.cwd);
+      const sent = await this.send(full, {
+        sessionId: job.sessionId,
+        echoId: job.localId,
+        steer: job.steer,
+        attachments: job.attachments,
+        previews: job.previews,
+        displayText: job.displayText,
+      });
+      if (!sent) {
+        this.restoreQueuedText(job.sessionId, job.trimmed, job.attachments, job.previews);
+      }
+      return sent;
+    } catch {
+      this.restoreQueuedText(job.sessionId, job.trimmed, job.attachments, job.previews);
+      return false;
+    }
+  }
+
+  /**
+   * @file mentions, @file#symbol pins and bare paths named in the prompt resolve to fenced
+   * context on the wire; the echo keeps what was typed. Unreadable paths stay literal.
+   */
+  private async withMentionContext(trimmed: string, cwd: string | null): Promise<string> {
+    if (!cwd) {
+      return trimmed;
+    }
+    const rels = extractMentions(trimmed);
+    const bare = extractBarePaths(trimmed, rels);
+    const wanted = [
+      ...rels.map((rel) => ({ ...splitMentionRef(rel), bare: false })),
+      ...bare.map((rel) => ({ rel, symbol: null as string | null, bare: true })),
+    ].slice(0, 3);
+    if (!wanted.length) {
+      return trimmed;
+    }
+    const parts: { rel: string; content: string; bare: boolean; symbol?: string }[] = [];
+    for (const { rel, symbol, bare: isBare } of wanted) {
+      if (!rel) {
+        continue;
+      }
+      try {
+        if (symbol && !isBare) {
+          const block = await this.readFileSymbol(cwd, rel, symbol);
+          parts.push({ rel, content: block.snippet.slice(0, 20000), bare: isBare, symbol });
+        } else {
+          const file = await this.readFile(cwd, rel);
+          if (file.content) {
+            parts.push({ rel, content: file.content.slice(0, 20000), bare: isBare });
+          }
+        }
+      } catch {
+        // Named path is missing or binary: leave the text for the model to see.
+      }
+    }
+    return trimmed + buildMentionContext(parts);
+  }
+
+  /** A queued send that never went returns its text (and files) to the thread's composer. */
+  private restoreQueuedText(sessionId: string, text: string, attachments?: OutgoingAttachment[], previews?: EchoAttachment[]): void {
+    this.update((s) => ({
+      ...s,
+      draftHandoff: {
+        key: sessionId,
+        text,
+        ...(attachments?.length ? { attachments } : {}),
+        ...(previews?.length ? { previews } : {}),
+      },
+    }));
   }
 
   /**
@@ -1421,17 +1593,26 @@ export class MuseCodeIconController {
       this.toast("info", "This thread is read-only here", thread.readOnlyReason ?? "Another Muse session has it open.");
       return false;
     }
+    const localId = options.echoId ?? nextLocalId();
+    const adopted = options.echoId != null && thread.fold.echoes.some((e) => e.localId === options.echoId);
+    if (options.echoId != null && !adopted) {
+      // Its queued row was lifted (edit, reorder, send-now): the text already went again there.
+      return true;
+    }
     // A second Enter lands before the composer clears, so one draft arrives twice: the first send owns
     // it, and the duplicate reports sent — the text is going, so the composer stays clear.
     const key = this.sendKey(sessionId, text, options);
     if (this.inflightSends.has(key)) {
+      if (adopted) {
+        this.patchFold(sessionId, (f) => removeEcho(f, localId));
+      }
       return true;
     }
     this.inflightSends.add(key);
     // A caller that knows a turn is starting elsewhere can say so, before its `turn/started` reaches us.
     const running = thread.fold.activeTurnId !== null || options.queue === true;
     const echo: LocalEcho = {
-      localId: nextLocalId(),
+      localId,
       // The echo shows what the transcript will, so it matches the prompt item when that arrives.
       text: options.displayText ?? text,
       turnId: null,
@@ -1439,7 +1620,11 @@ export class MuseCodeIconController {
       createdAt: this.platform.now(),
       ...(options.previews?.length ? { attachments: options.previews } : {}),
     };
-    this.patchFold(sessionId, (f) => addEcho(f, echo));
+    if (adopted) {
+      this.patchFold(sessionId, (f) => updateEcho(f, localId, { text: echo.text, disposition: echo.disposition, pendingSend: false }));
+    } else {
+      this.patchFold(sessionId, (f) => addEcho(f, echo));
+    }
     try {
       const ack = await this.client.sendTurn(sessionId, text, {
         ifBusy: running ? (options.steer ? "steer" : "queue") : undefined,
