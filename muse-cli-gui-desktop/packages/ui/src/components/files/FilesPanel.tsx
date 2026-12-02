@@ -138,6 +138,9 @@ function FileSkills(props: { sessionId: string; cwd: string }) {
   const [open, setOpen] = useState(true);
   const catalog = useApp((s) => s.skills[props.cwd] ?? null);
   const count = catalog && catalog.status === "ready" ? catalog.skills.length : null;
+  // How many skill folders were scanned on this machine. The list itself is capped and deduplicated, so
+  // its length (968 here) is never the answer to "how many skills are there" — this is.
+  const scanned = catalog?.folders ? Math.max(count ?? 0, catalog.folders.total) : null;
   const [searching, setSearching] = useState(false);
   const [query, setQuery] = useState("");
   const searchRef = useRef<HTMLInputElement>(null);
@@ -177,17 +180,16 @@ function FileSkills(props: { sessionId: string; cwd: string }) {
           <PuzzlePieceIcon size={14} className="shrink-0 text-violet-600 dark:text-violet-400" />
           <span className="font-medium text-fg">Skills</span>
         {count !== null ? (
-          // "968 of 45,968", not "968": the scan is capped, so the badge carries the real total.
+          // The badge carries the real total: 45,968 folders, never the 968 the list holds.
           <span
             className="shrink-0 rounded bg-active px-1 py-px text-2xs font-medium tabular-nums text-muted"
             title={
-              catalog?.folders?.truncated
-                ? `${count.toLocaleString()} loaded here; ${catalog.folders.total.toLocaleString()} skill folders on this machine. Scroll the list to load more.`
+              scanned !== null && scanned > count
+                ? `${scanned.toLocaleString()} skill folders scanned on this machine; ${count.toLocaleString()} loaded into this list so far. Scroll the strip to load more.`
                 : undefined
             }
           >
-            {/* The real number on this machine, not the slice the slash list happens to hold. */}
-            {catalog?.folders?.truncated ? catalog.folders.total.toLocaleString() : count}
+            {(scanned ?? count).toLocaleString()}
           </span>
         ) : null}
           <CaretRightIcon size={12} className={cn("ml-auto shrink-0 text-subtle transition-transform duration-150", open && "rotate-90")} />
