@@ -22,6 +22,7 @@ import type {
   SessionSummary,
   SkillCatalog,
   SkillFoldersView,
+  SkillPageView,
   SubagentAction,
   TaskAction,
   TitleSettings,
@@ -152,6 +153,8 @@ export interface MuseCodeIconClient {
   sideChat(sessionId: string): Promise<SessionSummary>;
   /** With a loaded session, Muse's own list for it; otherwise the workspace's list from the CLI. */
   listSkills(cwd: string, sessionId?: string): Promise<SkillCatalog>;
+  /** One page of every skill folder on this machine, so the picker can scroll past the first thousand. */
+  listSkillPage(cwd: string, offset: number, q: string): Promise<SkillPageView>;
   /** The full instructions of a skill, without its frontmatter. */
   skillBody(cwd: string, skillId: string): Promise<string>;
   openFolder(cwd: string, target: "files" | "editor"): Promise<void>;

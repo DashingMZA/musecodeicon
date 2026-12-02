@@ -47,7 +47,7 @@ import { diagnoseFiles } from "./diagnostics.js";
 import { branchProblem, parseWorktreeList, worktreeDirName, type WorktreeEntry } from "./worktrees.js";
 import { isMcpName, parseMcpList, type McpServerView } from "./mcp.js";
 import { FileError, listFolder, readProjectFile, resolveInRoot, revertProjectFile, searchProjectFiles, serveProjectFile, writeProjectFile } from "./files.js";
-import { scanSkillFolder } from "./skills.js";
+import { scanSkillFolder, scanSkillPage } from "./skills.js";
 import { PathError, createDirectory, listDirectory, resolveUserPath, type DirectoryListing, type PathContext } from "./paths.js";
 import {
   SSH_HOME_CACHE_MS,
@@ -1635,6 +1635,14 @@ export class MuseCodeIconServer {
       this.store.setPinned(cwd, body["pinned"] === true);
       this.sessionsChanged();
       this.json(res, 200, { ok: true });
+      return true;
+    }
+    // One page of every skill folder, so the picker can scroll past the first thousand.
+    if (method === "GET" && path === "/api/skills/page") {
+      const offset = Math.max(0, Number(url.searchParams.get("offset") ?? "0") || 0);
+      const limit = Math.min(500, Math.max(1, Number(url.searchParams.get("limit") ?? "200") || 200));
+      const page = await scanSkillPage(this.skillScanDirs(), offset, limit, url.searchParams.get("q") ?? "");
+      this.json(res, 200, page);
       return true;
     }
     if (method === "GET" && path === "/api/slash") {

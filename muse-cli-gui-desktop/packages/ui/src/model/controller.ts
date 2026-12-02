@@ -3244,6 +3244,11 @@ export class MuseCodeIconController {
     }
   }
 
+  /** One page of the machine's skill folders, for the picker's scroll and for its search. */
+  skillPage(cwd: string, offset: number, q: string): Promise<import("../types.js").SkillPageView> {
+    return this.client.listSkillPage(cwd, offset, q);
+  }
+
   private setSkills(cwd: string, next: SkillsState): void {
     this.update((s) => ({ ...s, skills: { ...s.skills, [cwd]: next } }));
   }

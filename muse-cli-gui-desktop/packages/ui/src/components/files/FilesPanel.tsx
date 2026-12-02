@@ -182,11 +182,12 @@ function FileSkills(props: { sessionId: string; cwd: string }) {
             className="shrink-0 rounded bg-active px-1 py-px text-2xs font-medium tabular-nums text-muted"
             title={
               catalog?.folders?.truncated
-                ? `${count} skills shown from ${catalog.folders.scanned.toLocaleString()} of ${catalog.folders.total.toLocaleString()} folders read`
+                ? `${count.toLocaleString()} loaded here; ${catalog.folders.total.toLocaleString()} skill folders on this machine. Scroll the list to load more.`
                 : undefined
             }
           >
-            {catalog?.folders?.truncated ? `${count}/${catalog.folders.total.toLocaleString()}` : count}
+            {/* The real number on this machine, not the slice the slash list happens to hold. */}
+            {catalog?.folders?.truncated ? catalog.folders.total.toLocaleString() : count}
           </span>
         ) : null}
           <CaretRightIcon size={12} className={cn("ml-auto shrink-0 text-subtle transition-transform duration-150", open && "rotate-90")} />

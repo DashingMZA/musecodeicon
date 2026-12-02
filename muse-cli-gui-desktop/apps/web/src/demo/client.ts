@@ -693,6 +693,13 @@ export class DemoClient implements MuseCodeIconClient {
     return side.summary;
   }
 
+  /** The demo's two skills, in one page and never truncated. */
+  async listSkillPage(_cwd: string, offset: number, q: string) {
+    const all = (await this.listSkills()).skills;
+    const needle = q.trim().toLowerCase();
+    const matches = needle === "" ? all : all.filter((skill) => `${skill.name} ${skill.displayName} ${skill.description}`.toLowerCase().includes(needle));
+    return { skills: offset === 0 ? matches : [], total: all.length, next: null, examined: all.length };
+  }
   async listSkills() {
     return {
       skills: [

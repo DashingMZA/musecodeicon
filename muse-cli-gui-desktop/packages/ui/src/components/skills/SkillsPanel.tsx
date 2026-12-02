@@ -1,5 +1,6 @@
-import { useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { useApp, useController } from "../../app/context.js";
+import { errorMessage } from "../../client.js";
 import { seedTone } from "../../model/fileicons.js";
 import type { SkillEntry } from "../../types.js";
 import { PuzzlePieceIcon, TrashIcon } from "../ui/icons.js";
@@ -96,35 +97,89 @@ export function SkillFolderRows() {
   );
 }
 
-/** A workspace's skills for picking: click one to start typing its /command in the composer. */
+/**
+ * A workspace's skills for picking: click one to start typing its /command in the composer.
+ *
+ * Paged, one slice at a time: the folder on this machine holds far more skills than a browser should
+ * hold at once, so the list grows as it is scrolled and the request carries only the page asked for.
+ */
 export function WorkspaceSkills(props: { sessionId: string; cwd: string; onPick: () => void; query?: string }) {
   const controller = useController();
-  const catalog = useApp((s) => s.skills[props.cwd] ?? null);
-  if (!catalog || catalog.status === "loading") {
-    return <p className="px-2 py-1 text-xs text-subtle">Loading skills…</p>;
-  }
-  if (catalog.status === "error") {
-    return <p className="px-2 py-1 text-xs text-subtle">{catalog.error ?? "Could not load skills."}</p>;
-  }
-  if (catalog.skills.length === 0) {
-    return <p className="px-2 py-1 text-xs text-subtle">No skills here. Add a folder below.</p>;
-  }
-  // The name and the description both count: "/rel" should find `release` even when the folder is named
-  // differently, and a word from the description is usually how you remember a skill you never typed.
-  const needle = (props.query ?? "").trim().toLowerCase();
-  const skills =
-    needle === ""
-      ? catalog.skills
-      : catalog.skills.filter((skill) => `${skill.name} ${skill.displayName} ${skill.description}`.toLowerCase().includes(needle));
-  if (skills.length === 0) {
-    return <p className="px-2 py-1 text-xs text-subtle">No skill matches “{needle}”.</p>;
-  }
+  const query = (props.query ?? "").trim();
+  const [skills, setSkills] = useState<SkillEntry[]>([]);
+  const [total, setTotal] = useState<number | null>(null);
+  const [next, setNext] = useState<number | null>(0);
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const sentinel = useRef<HTMLLIElement>(null);
+  const busy = useRef(false);
+  const load = useCallback(
+    async (offset: number) => {
+      if (busy.current) {
+        return;
+      }
+      busy.current = true;
+      setLoading(true);
+      try {
+        const page = await controller.skillPage(props.cwd, offset, query);
+        setSkills((previous) => (offset === 0 ? page.skills : [...previous, ...page.skills]));
+        setTotal(page.total);
+        setNext(page.next);
+        setError(null);
+      } catch (caught) {
+        setError(errorMessage(caught));
+      } finally {
+        busy.current = false;
+        setLoading(false);
+      }
+    },
+    [controller, props.cwd, query],
+  );
+  // A new folder or a new search starts the list again from the first page.
+  useEffect(() => {
+    setSkills([]);
+    setTotal(null);
+    setNext(0);
+    setError(null);
+    void load(0);
+  }, [load]);
+  // The next page is asked for when the end of the list comes into view.
+  useEffect(() => {
+    const node = sentinel.current;
+    if (!node || next === null || next === 0 || loading) {
+      return;
+    }
+    const observer = new IntersectionObserver(
+      (entries) => {
+        if (entries.some((entry) => entry.isIntersecting)) {
+          void load(next);
+        }
+      },
+      { rootMargin: "160px" },
+    );
+    observer.observe(node);
+    return () => observer.disconnect();
+  }, [next, loading, load]);
   const pick = (skill: SkillEntry) => {
     controller.prefillComposer(props.sessionId, `/${skill.name} `);
     props.onPick();
   };
+  if (error) {
+    return <p className="px-2 py-1 text-xs text-subtle">{error}</p>;
+  }
+  if (skills.length === 0) {
+    return (
+      <p className="px-2 py-1 text-xs text-subtle">
+        {loading ? "Loading skills…" : query === "" ? "No skills here. Add a folder below." : `No skill matches “${query}”.`}
+      </p>
+    );
+  }
   return (
-    <ul className="max-h-64 overflow-y-auto">
+    <>
+      <p className="px-2 pt-1 pb-0.5 text-2xs tabular-nums text-subtle">
+        {skills.length.toLocaleString()} of {total === null ? "…" : total.toLocaleString()} {query === "" ? "skills" : "matches"}
+      </p>
+      <ul className="max-h-64 overflow-y-auto">
       {skills.map((skill) => (
         <li key={skill.id}>
           <button
@@ -145,7 +200,11 @@ export function WorkspaceSkills(props: { sessionId: string; cwd: string; onPick:
             ) : null}
           </button>
         </li>
-      ))}
-    </ul>
+        ))}
+        <li ref={sentinel} className="px-2 py-1 text-2xs text-subtle">
+          {next === null ? "End of list" : loading ? "Loading more…" : "Scroll for more"}
+        </li>
+      </ul>
+    </>
   );
 }

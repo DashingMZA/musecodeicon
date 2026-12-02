@@ -782,6 +782,35 @@ in the colour pass; all fixed here, none of them in the published v3.4.0 build.
   "diff" reduced it to `/review` (a description-only match). UI build clean, 529/529. The ThreadView skills
   menu shares `WorkspaceSkills` and passes no query, so it is unchanged.
 
+### Every skill folder is now reachable, one page at a time
+
+- **Why not an index.** A background copy of all 45,968 skills would be ~50 MB of JSON to keep fresh and
+  would still need paging to display. `readdir` already returns all 46,000 names in well under a second, so
+  the folder can be sliced on demand instead: no cache file, nothing to invalidate, and a page costs the
+  same wherever it falls.
+- **`scanSkillPage(dirs, offset, limit, q)`** (`skills.ts`) lists the visible subfolders of every scanned
+  dir, sorts them into one ordered list, and reads only the SKILL.md files inside the requested slice. It
+  reports `total` (always exact — it counts folders, never the page), `next` (offset for the next page, null
+  at the end) and `examined`. A search scans forward until it has `limit` matches, capped at 20,000 folders
+  so it answers instead of stalling.
+- **Route:** `GET /api/skills/page?cwd=&offset=&limit=&q=`, limit clamped to 1–500 (default 200).
+- **The strip** (`WorkspaceSkills`) now pages: 200 at a time, appending as its end scrolls into view, with
+  `2 of 2 skills` / `N of 45,968 skills` above the list and "End of list" when it runs out. A new search
+  starts again from the first page. The search runs on the server over every folder, so it is not limited to
+  what has been scrolled — the previous client-side filter only ever saw the loaded slice.
+- **The badge** now shows the machine's real count (`45,968`), not the deduplicated slice the slash list
+  holds; the tooltip says how many are loaded here and that scrolling loads more.
+- **Measured on this machine** (45,968 folders, through the built module): page at offset 0 = 80 ms, offset
+  1,000 = 76 ms, offset 45,000 = 67 ms, each returning 200 skills with `total: 45968`; a `security` search
+  returned 20 matches in 88 ms having examined 272 folders. Page 226 costs what page 1 costs.
+- **Tests:** server 278 (267 pass, the same 10 Windows `EPERM` symlink failures, 1 skip), including `pages
+  through every folder without reading them all` (offsets 0/1/2, an empty folder ending the list) and
+  `searches every folder, not only the page in view`; UI 529/529.
+- **Still true:** the composer's `/` menu keeps its own bounded list from `/api/slash` (968 here) and does not
+  page. The picker in the skills strip is the surface that reaches everything.
+- **Seen on screen** (demo): `2 of 2 skills`, both rows, "End of list"; typing `rel` gave `1 of 2 matches`
+  with only `/release`. The 45,968-folder paging was driven through the module, not the running app.
+
 ## Unofficial notice
 
 MuseCodeIcon is an unofficial community project. Not made, endorsed, or

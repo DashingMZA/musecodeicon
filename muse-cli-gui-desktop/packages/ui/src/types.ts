@@ -404,6 +404,17 @@ export interface SkillFolderScan {
   truncated: boolean;
 }
 
+/** One page of the paged skill scan: the skills in it and where the next page starts. */
+export interface SkillPageView {
+  skills: SkillEntry[];
+  /** Every skill folder on this machine, so the strip can show the real total. */
+  total: number;
+  /** Offset for the next page; null once there is nothing after this one. */
+  next: number | null;
+  /** How many folders this page looked at. */
+  examined: number;
+}
+
 /** The skills for one workspace; `error` says why the list is empty when loading failed. */
 export interface SkillCatalog {
   skills: SkillEntry[];

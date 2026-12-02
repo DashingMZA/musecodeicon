@@ -285,6 +285,12 @@ class FakeClient implements MuseCodeIconClient {
   }
   /** What the server reported about the local skill folders, when a test sets it. */
   skillScan: import("../src/types.js").SkillFolderScan | null = null;
+  /** Every paged skill request the controller forwarded, so a test can see the offsets. */
+  skillPages: Array<{ offset: number; q: string }> = [];
+  async listSkillPage(_cwd: string, offset: number, q: string) {
+    this.skillPages.push({ offset, q });
+    return { skills: offset === 0 ? this.skills : [], total: this.skills.length, next: null, examined: this.skills.length };
+  }
   async listSkills(_cwd: string, sessionId?: string) {
     this.skillSessions.push(sessionId);
     return this.skillScan ? { skills: this.skills, error: null, folders: this.skillScan } : { skills: this.skills, error: null };

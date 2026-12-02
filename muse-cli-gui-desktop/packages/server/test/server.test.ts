@@ -3217,6 +3217,30 @@ describe("skill folders", () => {
     assert.equal(scan.truncated, true);
   });
 
+  it("pages through every folder without reading them all", async () => {
+    const { scanSkillPage } = await import("../src/skills.js");
+    const { root } = await skillTree();
+    const first = await scanSkillPage([root], 0, 1);
+    assert.equal(first.total, 3, "the total counts folders, not the page");
+    assert.deepEqual(first.skills.map((s) => s.id), ["folder:alpha"]);
+    assert.equal(first.next, 1);
+    const second = await scanSkillPage([root], 1, 1);
+    assert.deepEqual(second.skills.map((s) => s.id), ["folder:beta"]);
+    assert.equal(second.next, 2);
+    // The last folder holds no SKILL.md, so the page is empty and there is nothing after it.
+    const last = await scanSkillPage([root], 2, 5);
+    assert.equal(last.skills.length, 0);
+    assert.equal(last.next, null);
+  });
+
+  it("searches every folder, not only the page in view", async () => {
+    const { scanSkillPage } = await import("../src/skills.js");
+    const { root } = await skillTree();
+    const found = await scanSkillPage([root], 0, 10, "beta");
+    assert.deepEqual(found.skills.map((s) => s.id), ["folder:beta"]);
+    assert.equal(found.total, 3);
+  });
+
   it("keeps skill folders, lists their skills, and serves their bodies", async () => {
     const { mkdtemp } = await import("node:fs/promises");
     const { tmpdir } = await import("node:os");

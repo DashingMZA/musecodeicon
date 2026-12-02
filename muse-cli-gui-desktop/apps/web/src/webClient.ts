@@ -37,6 +37,7 @@ import {
   type ShellRun,
   type SkillCatalog,
   type SkillFoldersView,
+  type SkillPageView,
   type SubagentAction,
   type TaskAction,
   type TitleSettings,
@@ -420,6 +421,11 @@ export class WebMuseCodeIconClient implements MuseCodeIconClient {
 
   listSkills(cwd: string, sessionId?: string): Promise<SkillCatalog> {
     return call<SkillCatalog>("GET", `/api/slash?cwd=${enc(cwd)}${sessionId ? `&sessionId=${enc(sessionId)}` : ""}`);
+  }
+
+  listSkillPage(cwd: string, offset: number, q: string): Promise<SkillPageView> {
+    const query = q.trim() === "" ? "" : `&q=${enc(q.trim())}`;
+    return call<SkillPageView>("GET", `/api/skills/page?cwd=${enc(cwd)}&offset=${offset}&limit=200${query}`);
   }
 
   async skillBody(cwd: string, skillId: string): Promise<string> {
