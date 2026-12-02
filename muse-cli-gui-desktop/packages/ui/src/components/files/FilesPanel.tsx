@@ -171,6 +171,9 @@ function FileSkills(props: { sessionId: string; cwd: string }) {
   return (
     <section aria-label="Skills" className="shrink-0 border-t border-line">
       <div className="flex h-9 w-full items-center gap-1.5 pr-1.5 pl-2.5">
+        <IconButton label={searching ? "Close skill search" : "Search skills"} aria-expanded={searching} active={searching} onClick={toggleSearch}>
+          {searching ? <XIcon size={13} /> : <MagnifyingGlassIcon size={13} />}
+        </IconButton>
         <button
           type="button"
           aria-expanded={open}
@@ -194,9 +197,6 @@ function FileSkills(props: { sessionId: string; cwd: string }) {
         ) : null}
           <CaretRightIcon size={12} className={cn("ml-auto shrink-0 text-subtle transition-transform duration-150", open && "rotate-90")} />
         </button>
-        <IconButton label={searching ? "Close skill search" : "Search skills"} aria-expanded={searching} active={searching} onClick={toggleSearch}>
-          {searching ? <XIcon size={13} /> : <MagnifyingGlassIcon size={13} />}
-        </IconButton>
       </div>
       {searching ? (
         <div className="px-2.5 pb-1.5">

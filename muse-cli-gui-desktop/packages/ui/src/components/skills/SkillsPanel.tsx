@@ -116,53 +116,97 @@ export function WorkspaceSkills(props: { sessionId: string; cwd: string; onPick:
   /** Where a search's answer came from, and whether the index behind it was still building. */
   const [source, setSource] = useState<SkillSearchView["source"] | null>(null);
   const [indexState, setIndexState] = useState<SkillSearchView["state"] | null>(null);
-  const [loading, setLoading] = useState(false);
+  const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  /** The query the shown list answers; while a newer search runs, the old list stays up. */
+  const [shownQuery, setShownQuery] = useState("");
   const sentinel = useRef<HTMLLIElement>(null);
   const busy = useRef(false);
-  const load = useCallback(
+  const runRef = useRef(0);
+  // A new folder or a new search reloads from the first page, but the old list stays up until
+  // the answer lands: clearing it per keystroke is what made the strip collapse and flicker.
+  // Debounced like the file search, so one search runs per pause rather than per key.
+  useEffect(() => {
+    const run = ++runRef.current;
+    let live = true;
+    setLoading(true);
+    setError(null);
+    const timer = window.setTimeout(() => {
+      const term = query;
+      (term === ""
+        ? controller.skillPage(props.cwd, 0, term)
+        : controller.searchSkills(0, term)
+      )
+        .then((page) => {
+          if (!live || run !== runRef.current) {
+            return;
+          }
+          setSkills(page.skills);
+          setTotal(page.total);
+          setNext(page.next);
+          setExamined(page.examined);
+          setCapped(page.capped);
+          if (term !== "") {
+            const search = page as SkillSearchView;
+            setSource(search.source);
+            setIndexState(search.state);
+          } else {
+            setSource(null);
+            setIndexState(null);
+          }
+          setShownQuery(term);
+        })
+        .catch((caught) => {
+          if (live && run === runRef.current) {
+            setError(errorMessage(caught));
+          }
+        })
+        .finally(() => {
+          if (live && run === runRef.current) {
+            setLoading(false);
+          }
+        });
+    }, 160);
+    return () => {
+      live = false;
+      window.clearTimeout(timer);
+    };
+  }, [controller, props.cwd, query]);
+  // The next page of the LIST's query: the typed query may already have moved on.
+  const loadMore = useCallback(
     async (offset: number) => {
       if (busy.current) {
         return;
       }
       busy.current = true;
       setLoading(true);
+      const run = runRef.current;
       try {
+        const term = shownQuery;
         // Browsing reads a page of folders; a search asks the index, which covers every folder it read.
-        const page =
-          query === "" ? await controller.skillPage(props.cwd, offset, query) : await controller.searchSkills(offset, query);
-        setSkills((previous) => (offset === 0 ? page.skills : [...previous, ...page.skills]));
+        const page = term === "" ? await controller.skillPage(props.cwd, offset, term) : await controller.searchSkills(offset, term);
+        if (run !== runRef.current) {
+          return;
+        }
+        setSkills((previous) => [...previous, ...page.skills]);
         setTotal(page.total);
         setNext(page.next);
-        setExamined((previous) => (offset === 0 ? page.examined : previous + page.examined));
+        setExamined((previous) => previous + page.examined);
         setCapped(page.capped);
-        if (query !== "") {
-          const search = page as SkillSearchView;
-          setSource(search.source);
-          setIndexState(search.state);
-        }
         setError(null);
       } catch (caught) {
-        setError(errorMessage(caught));
+        if (run === runRef.current) {
+          setError(errorMessage(caught));
+        }
       } finally {
         busy.current = false;
-        setLoading(false);
+        if (run === runRef.current) {
+          setLoading(false);
+        }
       }
     },
-    [controller, props.cwd, query],
+    [controller, props.cwd, shownQuery],
   );
-  // A new folder or a new search starts the list again from the first page.
-  useEffect(() => {
-    setSkills([]);
-    setTotal(null);
-    setNext(0);
-    setExamined(0);
-    setCapped(false);
-    setSource(null);
-    setIndexState(null);
-    setError(null);
-    void load(0);
-  }, [load]);
   // Opening the strip is what starts the index build on a fresh install; it runs behind this list.
   useEffect(() => {
     void controller.skillIndexStatus().catch(() => undefined);
@@ -176,26 +220,27 @@ export function WorkspaceSkills(props: { sessionId: string; cwd: string; onPick:
     const observer = new IntersectionObserver(
       (entries) => {
         if (entries.some((entry) => entry.isIntersecting)) {
-          void load(next);
+          void loadMore(next);
         }
       },
       { rootMargin: "160px" },
     );
     observer.observe(node);
     return () => observer.disconnect();
-  }, [next, loading, load]);
+  }, [next, loading, loadMore]);
   const pick = (skill: SkillEntry) => {
     controller.prefillComposer(props.sessionId, `/${skill.name} `);
     props.onPick();
   };
-  if (error) {
-    return <p className="px-2 py-1 text-xs text-subtle">{error}</p>;
+  // Empty states hold their height: the strip must not collapse while a search runs.
+  if (error && skills.length === 0) {
+    return <p className="flex min-h-28 items-center justify-center px-2 py-6 text-center text-xs text-subtle">{error}</p>;
   }
   if (skills.length === 0) {
     const searched = examined.toLocaleString();
     return (
-      <p className="px-2 py-1 text-xs text-subtle">
-        {loading
+      <p className="flex min-h-28 items-center justify-center px-2 py-6 text-center text-xs text-subtle">
+        {loading || query !== shownQuery
           ? "Loading skills…"
           : query === ""
             ? "No skills here. Add a folder below."
@@ -206,21 +251,24 @@ export function WorkspaceSkills(props: { sessionId: string; cwd: string; onPick:
     );
   }
   const unscanned = total === null ? 0 : Math.max(0, total - examined);
+  const refreshing = loading && query !== shownQuery;
   return (
     <>
+      {error ? <p className="px-2 pt-1 text-2xs text-subtle">{error}</p> : null}
       <p className="px-2 pt-1 pb-0.5 text-2xs tabular-nums text-subtle">
-        {query === ""
+        {shownQuery === ""
           ? `${skills.length.toLocaleString()} of ${total === null ? "…" : total.toLocaleString()} skills`
           : `${skills.length.toLocaleString()} match${skills.length === 1 ? "" : "es"} in ${examined.toLocaleString()} of ${
               total === null ? "…" : total.toLocaleString()
             } folders searched`}
+        {refreshing ? " — Loading…" : ""}
       </p>
-      {query !== "" && indexState === "scanning" ? (
+      {shownQuery !== "" && indexState === "scanning" ? (
         <p className="px-2 pb-1 text-2xs text-subtle">
           The skill index is still being built, so this search read the folders directly.
         </p>
       ) : null}
-      {query !== "" && capped && unscanned > 0 ? (
+      {shownQuery !== "" && capped && unscanned > 0 ? (
         // The scan budget is real: a folder it never opened could hold a match, so say so plainly.
         <p className="px-2 pb-1 text-2xs text-warn-text">
           The search stopped after {examined.toLocaleString()} of {total?.toLocaleString()} folders, so a match could
@@ -251,7 +299,7 @@ export function WorkspaceSkills(props: { sessionId: string; cwd: string; onPick:
         ))}
         <li ref={sentinel} className="px-2 py-1 text-2xs text-subtle">
           {next === null
-            ? query === ""
+            ? shownQuery === ""
               ? "End of list"
               : `End of matches in ${examined.toLocaleString()} folder${examined === 1 ? "" : "s"}`
             : loading

@@ -1013,6 +1013,23 @@ its paging, the index behind that search, and the honest partial-search wording.
 - **README** download links moved to 3.4.3 (desktop and root — the root page was still on 3.3.2) and the roadmap
   gained a line; all in the release commit, so the tag carries them.
 
+## Skills strip: search left, steady results
+
+- **Reported:** the search icon sat right of the collapse caret, and typing in skill search flickered — the list
+  collapsed to a line and back on every keystroke, and empty results blanked the strip.
+- **Cause.** `WorkspaceSkills` cleared its list on every keystroke and fired one search per key with no debounce;
+  overlapping requests were dropped by a shared busy flag with no retry, so fast typing could also strand wrong
+  or empty results.
+- **Fix** (`SkillsPanel.tsx`): searches debounce 160ms like the file search, the old list stays up with a Loading
+  note until the answer lands (a generation guard drops stale responses), and loading/empty/error states hold a
+  fixed height instead of collapsing. Paging reads the shown list's query. Header reordered: search icon left,
+  collapse caret right.
+- **Checked:** full `FilesPanel.tsx` skim — tree, viewer, tabs and menus use guarded loads and stable empty
+  states; nothing else in the flicker class. `FileView` remounts per file, so its preview/source default holds.
+- **Tests:** UI suite 543/543 green; component behavior has no DOM harness, so verified by build plus the traced
+  state machine.
+- **Unreleased.**
+
 ## Unofficial notice
 
 MuseCodeIcon is an unofficial community project. Not made, endorsed, or
