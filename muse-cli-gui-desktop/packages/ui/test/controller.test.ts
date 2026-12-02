@@ -3141,6 +3141,34 @@ describe("MuseCodeIconController", () => {
     stop();
   });
 
+  it("sends chips as-is while composer sends resolve mentions", async () => {
+    const chip = new FakeClient();
+    const chipCtl = await started(chip);
+    let chipReads = 0;
+    const chipRead = chip.readFile.bind(chip);
+    chip.readFile = (async (...args: Parameters<typeof chip.readFile>) => {
+      chipReads += 1;
+      return chipRead(...args);
+    }) as typeof chip.readFile;
+    assert.equal(await chipCtl.controller.queueSend("s1", "Check src/app.js next", { cwd: null }), true);
+    assert.equal(chipReads, 0, "a chip sends exactly as written");
+    assert.equal(chip.sent.at(-1)?.sessionId, "s1");
+    chipCtl.stop();
+
+    const composer = new FakeClient();
+    const composerCtl = await started(composer);
+    let composerReads = 0;
+    const composerRead = composer.readFile.bind(composer);
+    composer.readFile = (async (...args: Parameters<typeof composer.readFile>) => {
+      composerReads += 1;
+      return composerRead(...args);
+    }) as typeof composer.readFile;
+    assert.equal(await composerCtl.controller.queueSend("s1", "Check src/app.js next", { cwd: "/work/app" }), true);
+    assert.ok(composerReads > 0, "composer sends resolve bare paths");
+    assert.ok(composer.sent.at(-1)?.text.includes("src/app.js"));
+    composerCtl.stop();
+  });
+
   it("delivers a send onto its queued echo instead of doubling it", async () => {
     const client = new FakeClient();
     const { controller, stop } = await started(client);

@@ -551,7 +551,8 @@ function FollowUpChips(props: { turn: TurnView; readOnly: boolean; sessionId: st
           <button
             type="button"
             title="Send this follow-up"
-            onClick={() => void controller.send(suggestion, { sessionId: props.sessionId })}
+            // Queued like a composer send, but with no mention scope: a chip sends as-is.
+            onClick={() => void controller.queueSend(props.sessionId, suggestion, { cwd: null })}
             className="flex h-full items-center px-2.5 transition-colors duration-150 ease-out outline-none hover:bg-hover focus-visible:bg-hover active:scale-[0.97]"
           >
             {suggestion}

@@ -987,9 +987,11 @@ its paging, the index behind that search, and the honest partial-search wording.
   a row; a row lifted first (edit, reorder, send-now) skips delivery instead of double-sending; not-yet-sent
   echoes are invisible to stream matching and survive reloads. Failures hand text and files back to the thread's
   composer.
-- **Tests:** 7 new controller cases (instant queue + mid-flight switch, queued-behind-running, FIFO +
-  double-submit, failure handoff, pre/mid-send lift, no-double-echo) and 1 fold case; UI 542/542, web 69/69,
-  server unchanged (10 known EPERM).
+- **Follow-up:** chips send through the same queue with no mention scope, so a chip still sends exactly as
+  written while composer sends resolve mentions against the pinned folder.
+- **Tests:** 8 new controller cases (instant queue + mid-flight switch, queued-behind-running, FIFO +
+  double-submit, failure handoff, pre/mid-send lift, no-double-echo, chips-as-is vs mentions) and 1 fold case;
+  UI 543/543, web 69/69, server unchanged (10 known EPERM).
 - **Unreleased:** needs a 3.4.3 to reach anyone.
 
 ## Unofficial notice
