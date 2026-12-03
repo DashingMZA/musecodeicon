@@ -315,14 +315,14 @@
 }
 
 @layer components {
-  /* The "you are here" row in the sidebar: a gold wash plus a solid gold edge, bright enough
-     to find at a glance. The wash stays at 20% so the row's smallest text keeps its contrast
-     in both themes (measured through the same oklch-to-sRGB formula as the tokens above). */
+  /* The "you are here" row in the sidebar: a gold wash, bright enough to find at a glance.
+     The wash stays at 20% so the row's smallest text keeps its contrast in both themes
+     (measured through the same oklch-to-sRGB formula as the tokens above). No edge bar:
+     the moving sheen below is the row's only accent. */
   .row-active {
     position: relative;
     overflow: hidden;
     background: color-mix(in oklch, var(--accent) 20%, transparent);
-    box-shadow: inset 3px 0 0 0 var(--accent);
   }
 
   /* A gold sheen sweeps right to left every few seconds; the static look never changes. */

@@ -1074,6 +1074,34 @@ its paging, the index behind that search, and the honest partial-search wording.
 - **Tests:** UI 548/548 green (layout-only change, verified by build).
 - **Unreleased.**
 
+## Starter prompts gray out once tapped
+
+- **Reported:** tapped starters looked untouched, like follow-up chips did before they dimmed on send.
+- **Fix** (home screen and empty-thread view): starters only fill the composer, never send, so each view tracks
+  tapped prompts locally and dims them — both views only exist while nothing was sent yet, so the state cannot
+  go stale.
+- **Tests:** UI suite green (component-only change, verified by build).
+- **Unreleased.**
+
+## Follow-up chips send once
+
+- **Reported:** nothing stopped a clicked suggestion from being sent again.
+- **Fix** (`Transcript.tsx`): a sent chip's send button is guarded (aria-disabled, "Already sent", no hover lift)
+  while the pencil and the hover preview keep working; a same-tick double click still dies earlier in the send
+  queue's dedupe.
+- **Tests:** UI suite green (component-only change, verified by build).
+- **Unreleased.**
+
+## Selected sidebar rows lose the gold edge bar
+
+- **Reported:** the selected menu item showed a yellow curve hugging its left edge; only the moving gold sheen
+  should mark it.
+- **Cause.** `.row-active` painted an inset 3px gold shadow, which follows the row's rounded corners — the curve.
+- **Fix** (`theme.css`): the inset bar is gone from both the nav items and the thread rows; the gold wash and the
+  shine sweep are untouched.
+- **Tests:** web frontend build passes; the shipped CSS holds no inset bar and still holds the shine keyframes.
+- **Unreleased.**
+
 ## Unofficial notice
 
 MuseCodeIcon is an unofficial community project. Not made, endorsed, or
