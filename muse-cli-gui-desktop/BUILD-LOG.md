@@ -1065,6 +1065,15 @@ its paging, the index behind that search, and the honest partial-search wording.
 - **Tests:** UI 548/548 green (layout-only change, verified by build).
 - **Unreleased.**
 
+## Changed-files and terminal cards sit just above the composer
+
+- **Reported:** the dock cards above the composer crowded the transcript; files-changed and terminal belonged at the
+  bottom with the stats above them.
+- **Fix** (`ThreadView` dock): ChangedFiles and TerminalCard moved below TelemetryPills, keeping their relative
+  order — queue, running tasks, goal, plan, monitors and stats all stay where they were.
+- **Tests:** UI 548/548 green (layout-only change, verified by build).
+- **Unreleased.**
+
 ## Unofficial notice
 
 MuseCodeIcon is an unofficial community project. Not made, endorsed, or

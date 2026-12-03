@@ -445,11 +445,11 @@ function Dock(props: { session: SessionSummary; thread: ThreadState | null; runn
         {showPlan && todo ? <PlanPanel sessionId={session.sessionId} items={todo} /> : null}
         {queued.length > 0 ? <QueuedList sessionId={session.sessionId} items={queued} readOnly={Boolean(thread?.readOnly)} /> : null}
         {fold ? <Monitors sessionId={session.sessionId} /> : null}
+        <TelemetryPills sessionId={session.sessionId} />
         {fold ? <ChangedFiles sessionId={session.sessionId} /> : null}
         {fold && !session.cwd.startsWith("ssh://") ? (
           <TerminalCard sessionId={session.sessionId} readOnly={Boolean(thread?.readOnly)} />
         ) : null}
-        <TelemetryPills sessionId={session.sessionId} />
         <Composer
           sessionId={session.sessionId}
           cwd={session.cwd}
