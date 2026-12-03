@@ -164,10 +164,10 @@ function BulkBar() {
   const controller = useController();
   const selected = useApp((s) => s.selectedSessions);
   const sessions = useApp((s) => s.sessions);
-  if (selected.length === 0) {
+  const ticked = selected.filter((id) => sessions[id]);
+  if (ticked.length === 0) {
     return null;
   }
-  const ticked = selected.filter((id) => sessions[id]);
   const allPinned = ticked.length > 0 && ticked.every((id) => sessions[id]?.pinned);
   const remove = () => {
     if (window.confirm(`Delete ${ticked.length} thread${ticked.length === 1 ? "" : "s"}? This cannot be undone.`)) {
@@ -892,7 +892,12 @@ function ThreadMenuItems(props: {
       >
         {props.session.pinned ? "Unpin" : "Pin to top"}
       </Item>
-      <Item icon={<CopyIcon size={14} />} onSelect={() => void copyText(props.session.sessionId)}>
+      <Item
+        icon={<CopyIcon size={14} />}
+        onSelect={() =>
+          copyText(props.session.sessionId).catch(() => controller.toast("error", "Could not copy", "The clipboard refused the text."))
+        }
+      >
         Copy session ID
       </Item>
       <Item icon={<FolderOpenIcon size={14} />} onSelect={() => void controller.openFolder(props.session.cwd, "files")}>

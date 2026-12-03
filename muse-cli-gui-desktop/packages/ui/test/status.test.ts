@@ -132,6 +132,24 @@ describe("sidebar grouping", () => {
     assert.deepEqual(groups[0]?.settled.map((e) => e.session.sessionId), ["shelved-pin"]);
   });
 
+  it("keeps watching threads in the by-status view", () => {
+    const watching: SidebarEntry[] = [{ session: session("watch"), status: "watching" }];
+    const groups = groupByStatus(watching);
+    assert.deepEqual(groups.map((g) => g.id), ["idle"]);
+    assert.deepEqual(groups[0]?.entries.map((e) => e.session.sessionId), ["watch"]);
+  });
+
+  it("keeps a side chat of a side chat instead of dropping it", () => {
+    const deep: SidebarEntry[] = [
+      { session: session("main", { createdAt: "2026-09-01T00:00:00.000Z" }), status: "idle" },
+      { session: session("side", { createdAt: "2026-09-02T00:00:00.000Z", sideOf: "main" }), status: "idle" },
+      { session: session("grand", { createdAt: "2026-09-03T00:00:00.000Z", sideOf: "side" }), status: "idle" },
+    ];
+    const listed = nestSides(deep);
+    assert.deepEqual(listed.map((e) => e.session.sessionId), ["main", "side", "grand"]);
+    assert.deepEqual(listed.map((e) => e.nested ?? false), [false, true, false]);
+  });
+
   it("lists pinned threads first within each status group", () => {
     const mixed: SidebarEntry[] = [
       { session: session("plain", { createdAt: "2026-09-04T00:00:00.000Z" }), status: "idle" },

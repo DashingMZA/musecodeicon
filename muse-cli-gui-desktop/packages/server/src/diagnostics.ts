@@ -46,7 +46,7 @@ function toolMissing(stderr: string): boolean {
 
 /**
  * Syntax-checks project files the way the bridge's `diagnose` does: node for JS, JSON.parse for
- * JSON, py_compile for Python, tsc for TypeScript, the PowerShell parser for ps1. Read-only and
+ * JSON, compile() for Python, tsc for TypeScript, the PowerShell parser for ps1. Read-only and
  * capped: at most 20 files, 1MB each, 50 issues. A file whose checker is not installed is skipped,
  * never reported clean.
  */
@@ -104,12 +104,16 @@ export async function diagnoseFiles(root: string, displayRoot: string, requested
       }
     } else if (ext === ".py") {
       checked += 1;
-      let r = await runCmd("py", ["-m", "py_compile", abs], root, 15_000);
+      // compile() checks the whole file without writing bytecode: py_compile would leave __pycache__ behind.
+      const check = ["-c", "import sys;compile(open(sys.argv[1],'rb').read(),sys.argv[1],'exec')", abs];
+      let r = await runCmd("py", check, root, 15_000);
       if (r.code !== 0 && toolMissing(r.stderr)) {
-        r = await runCmd("python", ["-m", "py_compile", abs], root, 15_000);
+        r = await runCmd("python", check, root, 15_000);
       }
       if (r.code !== 0 && !toolMissing(r.stderr)) {
-        const m = (r.stderr || "").match(/line (\d+)/i);
+        // The traceback's own frame comes first; the file's line number is the last match.
+        const found = [...(r.stderr || "").matchAll(/line (\d+)/gi)];
+        const m = found.length ? found[found.length - 1]! : null;
         const last = (r.stderr || "").trim().split("\n").pop();
         push(name, m ? Number.parseInt(m[1]!, 10) : null, last || "compile error", "py_compile");
       } else if (r.code !== 0) {

@@ -444,11 +444,18 @@ export async function serveProjectFile(req: IncomingMessage, res: ServerResponse
   }
   const range = /^bytes=(\d*)-(\d*)$/.exec(String(req.headers["range"] ?? ""));
   if (range && info.size > 0 && (range[1] || range[2])) {
-    let start = range[1] ? Number(range[1]) : Math.max(0, info.size - Number(range[2]));
-    let end = range[1] && range[2] ? Number(range[2]) : info.size - 1;
-    end = Math.min(end, info.size - 1);
-    start = Math.min(start, end);
-    res.writeHead(206, { ...headers, "content-range": `bytes ${start}-${end}/${info.size}`, "content-length": String(end - start + 1) });
+    const start = range[1] ? Number(range[1]) : Math.max(0, info.size - Number(range[2]));
+    const end = range[1] && range[2] ? Number(range[2]) : info.size - 1;
+    // Past the end, or ending before it starts: 416, not a clamped 206. Video players
+    // probe the end of a file this way and need the honest answer to size their buffers.
+    if (start >= info.size || (range[1] && range[2] && Number(range[2]) < start)) {
+      res.writeHead(416, { ...headers, "content-range": `bytes */${info.size}` });
+      res.end();
+      return;
+    }
+    const clampedEnd = Math.min(end, info.size - 1);
+    const clampedStart = Math.min(start, clampedEnd);
+    res.writeHead(206, { ...headers, "content-range": `bytes ${clampedStart}-${clampedEnd}/${info.size}`, "content-length": String(clampedEnd - clampedStart + 1) });
     if (req.method === "HEAD") {
       res.end();
       return;

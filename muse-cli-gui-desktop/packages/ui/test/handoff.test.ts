@@ -65,6 +65,32 @@ describe("handoff", () => {
     assert.deepEqual(back.turns, [{ prompt: "a", reply: "b" }]);
   });
 
+  it("imports turns whose text holds code fences", () => {
+    const turns = [
+      { prompt: "run this:\n```js\ncode()\n```", reply: "like ```this```" },
+      { prompt: "ends with a fence\n```", reply: "ok" },
+    ];
+    const back = parseHandoffFile(
+      "x.md",
+      buildHandoffMarkdown({ title: "t", cwd: "c", modelId: null, exportedAt: "e", turns }),
+    );
+    assert.deepEqual(back.turns, turns);
+  });
+
+  it("drops middle turns before severing the data block", () => {
+    const big = (tag: string) => ({
+      prompt: `${tag} ${"p".repeat(3000)}`,
+      reply: `${tag} ${"r".repeat(3000)}`,
+    });
+    const turns = Array.from({ length: 200 }, (_, i) => big(`t${i}`));
+    const md = buildHandoffMarkdown({ title: "t", cwd: "c", modelId: null, exportedAt: "e", turns });
+    assert.ok(md.length <= 1_000_000, `export fits: ${md.length}`);
+    const back = parseHandoffFile("x.md", md);
+    assert.ok(back.turns.length < turns.length);
+    assert.deepEqual(back.turns[0], turns[0], "first turn stays");
+    assert.deepEqual(back.turns.at(-1), turns.at(-1), "newest turn stays");
+  });
+
   it("refuses files that are not exports", () => {
     for (const [name, text] of [
       ["plain.md", "# hello"],

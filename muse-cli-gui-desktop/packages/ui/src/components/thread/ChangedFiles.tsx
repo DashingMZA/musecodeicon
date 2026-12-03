@@ -1,5 +1,5 @@
 import { ArrowUUpLeftIcon, CaretRightIcon, CheckIcon, ChecksIcon, EyeIcon, MagnifyingGlassIcon, PencilSimpleLineIcon, WarningCircleIcon } from "../ui/icons.js";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useApp, useController } from "../../app/context.js";
 import { basename } from "../../model/format.js";
 import type { DiagnosticReport } from "../../types.js";
@@ -46,9 +46,11 @@ export function ChangedFiles(props: { sessionId: string }) {
   }, [fold, sideSince, settled, canAct, props.sessionId]);
   const pending = files;
   const [diag, setDiag] = useState<{ running: boolean; report: DiagnosticReport | null }>({ running: false, report: null });
+  const diagRun = useRef(0);
   // A check covers exactly the files listed when it ran; new edits retire it.
   const signature = pending.map((f) => `${f.path}:${f.total}`).join("\n");
   useEffect(() => {
+    diagRun.current += 1;
     setDiag({ running: false, report: null });
   }, [signature]);
   const runDiag = async () => {
@@ -58,9 +60,13 @@ export function ChangedFiles(props: { sessionId: string }) {
     if (!open) {
       controller.setCardOpen(key, true);
     }
+    // A newer run — or newer edits — retire this one: its verdict must not land as current.
+    const run = ++diagRun.current;
     setDiag({ running: true, report: null });
     const report = await controller.diagnoseFiles(props.sessionId, pending.map((f) => f.path));
-    setDiag({ running: false, report });
+    if (run === diagRun.current) {
+      setDiag({ running: false, report });
+    }
   };
   if (pending.length === 0) {
     return null;

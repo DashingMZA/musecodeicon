@@ -547,18 +547,25 @@ function FollowUpChips(props: { turn: TurnView; readOnly: boolean; sessionId: st
   return (
     <div data-testid="suggest-chips" className="flex flex-wrap gap-2 pt-1">
       {chips.map((suggestion, index) => {
+        // Sent chips cannot send again; the pencil still can, since editing is deliberate.
+        // A same-tick double click also dies in queueSend's dedupe, before any echo exists.
+        const used = sent.has(suggestion.full);
         const send = (
           <button
             type="button"
-            title="Send this follow-up"
+            title={used ? "Already sent" : "Send this follow-up"}
+            aria-disabled={used || undefined}
             // Queued like a composer send, but with no mention scope: a chip sends as-is.
-            onClick={() => void controller.queueSend(props.sessionId, suggestion.full, { cwd: null })}
-            className="flex h-full items-center px-2.5 transition-colors duration-150 ease-out outline-none hover:bg-hover focus-visible:bg-hover active:scale-[0.97]"
+            // Guarded, not disabled, so the hover preview still works on sent chips.
+            onClick={used ? undefined : () => void controller.queueSend(props.sessionId, suggestion.full, { cwd: null })}
+            className={cn(
+              "flex h-full items-center px-2.5 transition-colors duration-150 ease-out outline-none",
+              used ? "cursor-default" : "hover:bg-hover focus-visible:bg-hover active:scale-[0.97]",
+            )}
           >
             {suggestion.label}
           </button>
         );
-        const used = sent.has(suggestion.full);
         return (
         <span
           key={`${suggestion.label}:${index}`}
@@ -1279,6 +1286,8 @@ function LoadError(props: { sessionId: string; message: string | null }) {
 
 function EmptyThread(props: { sessionId: string }) {
   const controller = useController();
+  // Tapped starters gray out; the view only exists while nothing was sent yet.
+  const [tried, setTried] = useState<ReadonlySet<string>>(new Set());
   return (
     <div className="flex flex-col items-center pt-[14vh] text-center">
       <p className="font-display text-2xl text-fg">A clean slate</p>
@@ -1292,7 +1301,11 @@ function EmptyThread(props: { sessionId: string }) {
             size="sm"
             variant="secondary"
             title="Fill the composer with this prompt"
-            onClick={() => controller.prefillComposer(props.sessionId, starter)}
+            className={tried.has(starter) ? "opacity-40" : undefined}
+            onClick={() => {
+              setTried((prev) => new Set(prev).add(starter));
+              controller.prefillComposer(props.sessionId, starter);
+            }}
           >
             {starter}
           </Button>

@@ -74,26 +74,37 @@ export function buildHandoffMarkdown(meta: {
   exportedAt: string;
   turns: HandoffTurn[];
 }): string {
-  const data: HandoffData = { version: 1, ...meta };
-  const lines = [
-    HANDOFF_MARKER,
-    `# ${meta.title || "Untitled thread"}`,
-    "",
-    `- Project: \`${meta.cwd}\``,
-    `- Model: \`${meta.modelId ?? "unknown"}\``,
-    `- Exported: ${meta.exportedAt}`,
-    `- Turns: ${meta.turns.length}`,
-    "",
-  ];
-  meta.turns.forEach((turn, index) => {
-    lines.push(`## Turn ${index + 1} — user`, "", turn.prompt || "_(no prompt)_", "");
-    lines.push(`## Turn ${index + 1} — assistant`, "", turn.reply || "_(no reply)_", "");
-    if (turn.error) {
-      lines.push(`> Failed: ${turn.error}`, "");
-    }
-  });
-  lines.push(DATA_FENCE, JSON.stringify(data), "```", "");
-  return lines.join("\n").slice(0, MAX_FILE_CHARS);
+  const render = (turns: HandoffTurn[]): string => {
+    const data: HandoffData = { version: 1, ...meta, turns };
+    const lines = [
+      HANDOFF_MARKER,
+      `# ${meta.title || "Untitled thread"}`,
+      "",
+      `- Project: \`${meta.cwd}\``,
+      `- Model: \`${meta.modelId ?? "unknown"}\``,
+      `- Exported: ${meta.exportedAt}`,
+      `- Turns: ${turns.length}`,
+      "",
+    ];
+    turns.forEach((turn, index) => {
+      lines.push(`## Turn ${index + 1} — user`, "", turn.prompt || "_(no prompt)_", "");
+      lines.push(`## Turn ${index + 1} — assistant`, "", turn.reply || "_(no reply)_", "");
+      if (turn.error) {
+        lines.push(`> Failed: ${turn.error}`, "");
+      }
+    });
+    lines.push(DATA_FENCE, JSON.stringify(data), "```", "");
+    return lines.join("\n");
+  };
+  // Middle turns go first when the export would pass 1MB: slicing the finished document
+  // would sever the data block it ends with. First turn and newest turns always stay.
+  let turns = meta.turns.slice(0, MAX_TURNS);
+  let doc = render(turns);
+  while (doc.length > MAX_FILE_CHARS && turns.length > 1) {
+    turns = [turns[0]!, ...turns.slice(2)];
+    doc = render(turns);
+  }
+  return doc;
 }
 
 function fail(fileName: string, why: string): never {
@@ -110,8 +121,10 @@ export function parseHandoffFile(fileName: string, text: string): HandoffData {
     fail(fileName, "missing handoff marker");
   }
   const fence = source.indexOf(DATA_FENCE);
-  const end = fence < 0 ? -1 : source.indexOf("```", fence + DATA_FENCE.length);
-  if (fence < 0 || end < 0) {
+  // The data block is emitted last, so its fence is the document's last one: turn text inside
+  // the JSON can hold fences of its own, and the first match would cut the block there.
+  const end = fence < 0 ? -1 : source.lastIndexOf("```");
+  if (fence < 0 || end <= fence + DATA_FENCE.length) {
     fail(fileName, "missing data block");
   }
   let data: Record<string, unknown>;

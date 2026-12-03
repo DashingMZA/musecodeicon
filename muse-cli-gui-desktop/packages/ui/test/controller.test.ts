@@ -1,7 +1,7 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import { MuseCodeIconError, type EventHandler, type MuseCodeIconClient } from "../src/client.js";
-import { MuseCodeIconController, staleThreadReason, type Platform } from "../src/model/controller.js";
+import { MuseCodeIconController, hashToRoute, staleThreadReason, type Platform } from "../src/model/controller.js";
 import type { AppUpdater, AvailableUpdate } from "../src/model/updates.js";
 import { buildTurns } from "../src/model/fold.js";
 import { ZOOM_MAX, ZOOM_MIN } from "../src/model/store.js";
@@ -658,6 +658,30 @@ describe("MuseCodeIconController", () => {
     stop();
   });
 
+  it("lands home on a hash it cannot decode", async () => {
+    assert.deepEqual(hashToRoute("#/t/%E0%A4%A"), { kind: "home" });
+    assert.deepEqual(hashToRoute("#/new/%E0%A4%A"), { kind: "home" });
+    assert.deepEqual(hashToRoute("#/t/s1"), { kind: "thread", sessionId: "s1" });
+    assert.deepEqual(hashToRoute("#/new/%2Fwork%2Fapp"), { kind: "new", cwd: "/work/app" });
+    const client = new FakeClient();
+    const { controller, stop } = await started(client, "#/t/%E0%A4%A");
+    assert.deepEqual(controller.store.get().route, { kind: "home" });
+    assert.equal(controller.store.get().boot, "ready");
+    stop();
+  });
+
+  it("lets a failed refresh reject instead of reporting success", async () => {
+    const client = new FakeClient();
+    const { controller, stop } = await started(client);
+    client.listProjects = async () => {
+      throw new Error("daemon away");
+    };
+    await assert.rejects(controller.refresh(), /daemon away/);
+    await controller.discoverAll();
+    assert.equal(controller.store.get().toasts.at(-1)?.title, "Could not refresh threads from Muse");
+    stop();
+  });
+
   it("warms the newest unopened threads after boot", async () => {
     const client = new FakeClient();
     const at = (day: string) => `2026-09-${day}T00:00:00.000Z`;
@@ -879,6 +903,31 @@ describe("MuseCodeIconController", () => {
     release();
     await first;
     assert.deepEqual(controller.store.get().titleSettings, { enabled: true, modelId: null });
+    stop();
+  });
+
+  it("sends title flips in order, never overlapping", async () => {
+    const client = new FakeClient();
+    const { controller, stop } = await started(client);
+    let release!: () => void;
+    client.titleGate = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    const calls: unknown[] = [];
+    const real = client.setTitleSettings.bind(client);
+    client.setTitleSettings = (async (patch: { enabled?: boolean; modelId?: string | null }) => {
+      calls.push({ ...patch });
+      return real(patch);
+    }) as typeof client.setTitleSettings;
+    const first = controller.setTitleEnabled(false);
+    const second = controller.setTitleModel("m1");
+    await settle();
+    await settle();
+    assert.equal(calls.length, 1, "the second PATCH waits for the first");
+    release();
+    await first;
+    await second;
+    assert.deepEqual(calls, [{ enabled: false }, { modelId: "m1" }]);
     stop();
   });
 
@@ -1963,6 +2012,54 @@ describe("MuseCodeIconController", () => {
     stop();
   });
 
+  it("keeps a fresher approval that lands while its decision is out", async () => {
+    const client = new FakeClient();
+    const request = {
+      approvalId: "ap1",
+      sessionId: "s1",
+      currentRequirementId: { approvalId: "ap1", sourceIndex: 1 },
+      subject: { kind: "command", command: "cat a | rm b" },
+      availableChoices: [{ choiceId: "once", label: "Allow once", decision: "approved", scope: "once" }],
+    };
+    client.transcript = async () => load({ pending: { approvals: [request], userInputs: [] } });
+    let release!: () => void;
+    const gate = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    client.decideApproval = (async () => {
+      await gate;
+      throw new MuseCodeIconError("stale", 409, "approvalRequirementStale");
+    }) as typeof client.decideApproval;
+    const { controller, stop } = await started(client);
+    const live = controller.store.get().threads["s1"]!.fold.approvals["ap1"]!;
+    const deciding = controller.decide(live, "once", null);
+    await settle();
+    client.handler?.({
+      type: "msp",
+      sessionId: "s1",
+      method: "approval/updated",
+      params: {
+        approvalId: "ap1",
+        currentRequirementId: { approvalId: "ap1", sourceIndex: 2 },
+        subject: { kind: "command", command: "cat a | rm -rf b" },
+        availableChoices: live.availableChoices,
+      },
+      at: 2,
+    });
+    controller.flush();
+    await settle();
+    release();
+    await deciding;
+    const kept = controller.store.get().threads["s1"]!.fold.approvals["ap1"];
+    assert.equal(
+      (kept?.subject as { command: string } | undefined)?.command,
+      "cat a | rm -rf b",
+      "the live request survives its own stale restore",
+    );
+    assert.equal(controller.store.get().threads["s1"]!.fold.resolved["ap1"], undefined);
+    stop();
+  });
+
   it("records which stage of a piped command it answered", async () => {
     const client = new FakeClient();
     const request = {
@@ -2309,6 +2406,25 @@ describe("MuseCodeIconController", () => {
       controller.store.get().planUsageByAccount["work"]?.window.usedPercent,
       77,
       "a stale byAccount snapshot from a boot GET does not replace a newer event-derived reading",
+    );
+    stop();
+  });
+
+  it("holds the first reading when two accounts tie on time", async () => {
+    const client = new FakeClient();
+    const reading = (percent: number, at: number) => ({
+      tier: "high",
+      observedAtMs: at,
+      window: { usedPercent: percent, resetsAtMs: at + 1, windowDurationMins: 300 },
+      weekly: { usedPercent: 3, resetsAtMs: at + 2, windowDurationMins: null },
+    });
+    const { controller, stop } = await started(client);
+    client.handler?.({ type: "plan-usage", usage: reading(40, 300), accountId: "a" });
+    client.handler?.({ type: "plan-usage", usage: reading(90, 300), accountId: "b" });
+    assert.equal(
+      controller.store.get().planUsage?.window.usedPercent,
+      40,
+      "ties keep the first reading, like the server",
     );
     stop();
   });
@@ -3214,6 +3330,23 @@ describe("MuseCodeIconController", () => {
     stop();
   });
 
+  it("stops waiting for tracked work that ignores the cancel signal", async () => {
+    const client = new FakeClient();
+    const { controller, stop } = await started(client);
+    client.installMuse = () => new Promise<never>(() => {});
+    const pending = controller.installMuse();
+    await settle();
+    await settle();
+    const progress = controller.store.get().toasts.at(-1);
+    assert.equal(progress?.action?.label, "Cancel");
+    progress?.action?.run();
+    const done = await Promise.race([pending.then(() => "settled"), settle().then(() => settle()).then(() => "stuck")]);
+    assert.equal(done, "settled", "cancel returns at once instead of waiting out the work");
+    assert.equal(await pending, false);
+    assert.equal(controller.store.get().toasts.at(-1)?.title, "Stopped installing Muse");
+    stop();
+  });
+
   it("manages MCP servers", async () => {
     const client = new FakeClient();
     const { controller, stop } = await started(client);
@@ -3331,6 +3464,28 @@ describe("MuseCodeIconController", () => {
     await settle();
     assert.equal(client.sent.at(-1)?.displayText ?? client.sent.at(-1)?.text, "later gator");
     assert.deepEqual(controller.store.get().prefs.scheduledSends, [], "fired sends are forgotten");
+    stop();
+  });
+
+  it("hands a failed scheduled send back to the composer", async () => {
+    const client = new FakeClient();
+    const { controller, stop } = await started(client);
+    controller.scheduleSend("s1", "held for later", Date.now() + 60_000);
+    // The thread unloads before the timer fires: sessions still know it, threads do not.
+    // Synchronous, so it lands before the collapsed 0ms timer either way.
+    controller.store.set((s) => {
+      const threads = { ...s.threads };
+      delete threads["s1"];
+      return { ...s, threads };
+    });
+    // One macrotask lets the 0ms timer fire then microtasks only: settle() would let the toast expire first.
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    await flushMicrotasks(50);
+    assert.deepEqual(controller.store.get().prefs.scheduledSends, [], "still forgotten, never double-fired");
+    assert.equal(client.sent.length, 0);
+    assert.equal(controller.store.get().draftHandoff?.key, "s1");
+    assert.equal(controller.store.get().draftHandoff?.text, "held for later");
+    assert.equal(controller.store.get().toasts.at(-1)?.title, "Scheduled send kept in the composer");
     stop();
   });
 

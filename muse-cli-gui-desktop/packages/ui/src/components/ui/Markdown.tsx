@@ -23,13 +23,16 @@ export function useCopy(timeout = 1400): [boolean, (text: string) => void] {
     [],
   );
   const copy = (text: string) => {
-    void copyText(text).then(() => {
-      setCopied(true);
-      if (timer.current !== null) {
-        window.clearTimeout(timer.current);
-      }
-      timer.current = window.setTimeout(() => setCopied(false), timeout);
-    });
+    void copyText(text).then(
+      () => {
+        setCopied(true);
+        if (timer.current !== null) {
+          window.clearTimeout(timer.current);
+        }
+        timer.current = window.setTimeout(() => setCopied(false), timeout);
+      },
+      () => undefined,
+    );
   };
   return [copied, copy];
 }
@@ -256,8 +259,9 @@ let mathLoad: Promise<void> | null = null;
 /** The math plugins, once loaded; null until a message with a formula asks for them (and when the chunk fails to load). */
 function useMathKit(wanted: boolean): MathKit | null {
   const [kit, setKit] = useState(mathKit);
+  const [failed, setFailed] = useState(false);
   useEffect(() => {
-    if (!wanted || kit) {
+    if (!wanted || kit || failed) {
       return;
     }
     let live = true;
@@ -268,12 +272,17 @@ function useMathKit(wanted: boolean): MathKit | null {
       () => live && setKit(mathKit),
       () => {
         mathLoad = null;
+        // One attempt per message: the next math message mounts fresh and retries,
+        // instead of every formula rendering literal for the rest of the session.
+        if (live) {
+          setFailed(true);
+        }
       },
     );
     return () => {
       live = false;
     };
-  }, [wanted, kit]);
+  }, [wanted, kit, failed]);
   return wanted ? (kit ?? mathKit) : null;
 }
 

@@ -15,13 +15,18 @@ export function TerminalCard(props: { sessionId: string; readOnly: boolean }) {
   const endRef = useRef<HTMLDivElement>(null);
   const countRef = useRef(runs.length);
   useEffect(() => {
-    // A fresh run opens the card and follows it, so output never lands out of sight.
+    // A fresh run opens the card; an open card follows the latest output, so it never
+    // lands out of sight. Scoped to the history list: scrollIntoView would yank every
+    // scrollable ancestor, the transcript included.
     if (runs.length > countRef.current) {
       setOpen(true);
-      endRef.current?.scrollIntoView({ block: "end" });
     }
     countRef.current = runs.length;
-  }, [runs.length]);
+    if (open) {
+      const list = endRef.current?.parentElement;
+      list?.scrollTo({ top: list.scrollHeight });
+    }
+  }, [runs.length, open]);
   const run = () => {
     const clean = command.trim();
     if (!clean || busy || props.readOnly) {

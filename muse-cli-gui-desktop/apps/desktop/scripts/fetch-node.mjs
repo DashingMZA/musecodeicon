@@ -4,7 +4,7 @@
 // build also wants node-universal-apple-darwin, which lipo makes from the two halves.
 import { createHash } from "node:crypto";
 import { execFileSync } from "node:child_process";
-import { chmod, copyFile, mkdir, rm, stat, writeFile } from "node:fs/promises";
+import { chmod, copyFile, mkdir, readFile, rm, stat, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -53,11 +53,14 @@ async function nodeFor(triple) {
   const dist = DISTS[triple];
   if (!dist) throw new Error(`no Node.js build mapped for target ${triple}`);
   const extracted = join(cacheDir, dist.name, dist.member);
-  if (await exists(extracted)) return extracted;
-
-  await mkdir(cacheDir, { recursive: true });
   const file = `${dist.name}.${dist.ext}`;
   const archive = join(cacheDir, file);
+  const sidecar = `${archive}.sha256`;
+  // Extracted output is trusted only with proof its archive verified: a sidecar from a
+  // previous verified run. Anything older re-verifies (and re-extracts) below, once.
+  if ((await exists(extracted)) && (await exists(sidecar))) return extracted;
+
+  await mkdir(cacheDir, { recursive: true });
   if (!(await exists(archive))) {
     const url = `https://nodejs.org/dist/${NODE_VERSION}/${file}`;
     console.log(`downloading ${url}`);
@@ -68,6 +71,29 @@ async function nodeFor(triple) {
     const expected = await expectedSha(file);
     if (actual !== expected) throw new Error(`checksum mismatch for ${file}: got ${actual}, want ${expected}`);
     await writeFile(archive, bytes);
+    await writeFile(sidecar, `${actual}  ${file}\n`);
+  } else {
+    // A cached archive is verified before it is trusted: a planted file must not ship.
+    // The sidecar keeps this working offline; without one the checksums are fetched, and
+    // an offline machine says so loudly instead of failing a build that used to work.
+    const actual = createHash("sha256").update(await readFile(archive)).digest("hex");
+    let expected = null;
+    try {
+      expected = (await readFile(sidecar, "utf8")).split(/\s+/)[0] || null;
+    } catch {
+      expected = null;
+    }
+    if (!expected) {
+      try {
+        expected = await expectedSha(file);
+      } catch (error) {
+        console.warn(`warning: cannot verify cached ${file} offline (${error.message}); re-download to be sure`);
+      }
+    }
+    if (expected) {
+      if (actual !== expected) throw new Error(`checksum mismatch for cached ${file}: got ${actual}, want ${expected}`);
+      if (!(await exists(sidecar))) await writeFile(sidecar, `${actual}  ${file}\n`);
+    }
   }
   // bsdtar reads zip as well as tar.gz, and ships with Windows 10+ and macOS; Linux uses GNU tar for tar.gz.
   // On Windows use the system bsdtar explicitly: bare `tar` resolves to Git Bash GNU tar, which

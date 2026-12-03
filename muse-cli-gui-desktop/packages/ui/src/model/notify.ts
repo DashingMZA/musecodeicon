@@ -68,7 +68,12 @@ export class NotificationManager {
       return;
     }
     // Never asks here: a browser only grants permission from a user gesture, so the settings page asks.
-    if ((await this.notifier.permission()) !== "granted") {
+    try {
+      if ((await this.notifier.permission()) !== "granted") {
+        return;
+      }
+    } catch {
+      // A notifier that cannot even answer must not break the caller with a rejection.
       return;
     }
     const tag = `${event.kind}:${event.sessionId}`;

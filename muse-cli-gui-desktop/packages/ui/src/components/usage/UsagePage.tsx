@@ -1,5 +1,5 @@
 import { ArrowLeftIcon, DownloadSimpleIcon } from "../ui/icons.js";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useApp, useController } from "../../app/context.js";
 import { useOverlayDragProps } from "../../app/frame.js";
 import { basename, formatDuration, formatTokens, modelDisplayName, plural, relativeTime } from "../../model/format.js";
@@ -45,6 +45,8 @@ export function UsagePage() {
   const [importing, setImporting] = useState(false);
   const [importNote, setImportNote] = useState<string | null>(null);
 
+  const daysRef = useRef(days);
+  daysRef.current = days;
   async function runOmpImport() {
     if (importing) {
       return;
@@ -58,8 +60,13 @@ export function UsagePage() {
           ? "No new OMP usage found."
           : `Imported ${result.calls} call${result.calls === 1 ? "" : "s"} from ${result.sessions} OMP session${result.sessions === 1 ? "" : "s"}.`,
       );
-      setReport(await controller.usageReport(days));
-      setError(null);
+      const want = days;
+      const report = await controller.usageReport(want);
+      // The range may have moved mid-import; only a report for the shown range applies.
+      if (want === daysRef.current) {
+        setReport(report);
+        setError(null);
+      }
     } catch (failure: unknown) {
       setImportNote(failure instanceof Error ? failure.message : String(failure));
     } finally {

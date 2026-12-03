@@ -38,6 +38,8 @@ export function NewThread(props: { cwd: string | null }) {
     () => (project ? nearCapHint(project, accounts, planUsage, planUsageByAccount, now) : null),
     [project, accounts, planUsage, planUsageByAccount, now],
   );
+  // Tapped starters gray out; the view only exists while nothing was sent yet.
+  const [tried, setTried] = useState<ReadonlySet<string>>(new Set());
   if (!project) {
     return <Welcome />;
   }
@@ -64,7 +66,11 @@ export function NewThread(props: { cwd: string | null }) {
                   size="sm"
                   variant="secondary"
                   title="Fill the composer with this prompt"
-                  onClick={() => controller.prefillComposer(`new:${project.cwd}`, starter)}
+                  className={tried.has(starter) ? "opacity-40" : undefined}
+                  onClick={() => {
+                    setTried((prev) => new Set(prev).add(starter));
+                    controller.prefillComposer(`new:${project.cwd}`, starter);
+                  }}
                 >
                   {starter}
                 </Button>

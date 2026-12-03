@@ -165,15 +165,30 @@ export function hashToRoute(hash: string): Route {
   if (h === "/settings") {
     return { kind: "settings" };
   }
+  // A pasted link can carry broken percent-encoding; decodeURIComponent throws
+  // on it, so a bad hash lands home instead of crashing boot or the listener.
   const thread = h.match(/^\/t\/(.+)$/);
   if (thread) {
-    return { kind: "thread", sessionId: decodeURIComponent(thread[1] as string) };
+    const sessionId = decodeRoutePart(thread[1] as string);
+    return sessionId === null ? { kind: "home" } : { kind: "thread", sessionId };
   }
   const fresh = h.match(/^\/new(?:\/(.+))?$/);
   if (fresh) {
-    return { kind: "new", cwd: fresh[1] ? decodeURIComponent(fresh[1]) : null };
+    if (!fresh[1]) {
+      return { kind: "new", cwd: null };
+    }
+    const cwd = decodeRoutePart(fresh[1]);
+    return cwd === null ? { kind: "home" } : { kind: "new", cwd };
   }
   return { kind: "home" };
+}
+
+function decodeRoutePart(part: string): string | null {
+  try {
+    return decodeURIComponent(part);
+  } catch {
+    return null;
+  }
 }
 
 function blankThread(): ThreadState {
@@ -313,6 +328,8 @@ export class MuseCodeIconController {
   private sendSeq = 0;
   /** Bumped by every title-settings request, so only the latest completion or rollback lands. */
   private titleSettingsRev = 0;
+  /** Title PATCHes queue behind each other so rapid opposite flips land in order. */
+  private titleSettingsChain: Promise<void> = Promise.resolve();
   /** Bumped by every sandbox-settings request, so only the latest completion or rollback lands. */
   private sandboxSettingsRev = 0;
   /** Sandbox PATCHes queue behind each other so rapid opposite flips land in order. */
@@ -563,20 +580,20 @@ export class MuseCodeIconController {
       this.refreshQueued = true;
       return this.refreshing;
     }
-    this.refreshing = this.loadLists()
-      .catch((error) => {
-        if (this.state.boot !== "ready") {
-          throw error;
-        }
-      })
-      .finally(() => {
-        this.refreshing = null;
-        if (this.refreshQueued) {
-          this.refreshQueued = false;
-          void this.refresh();
-        }
-      });
+    // Failures reject: callers with a toast report them, background paths use refreshQuiet.
+    this.refreshing = this.loadLists().finally(() => {
+      this.refreshing = null;
+      if (this.refreshQueued) {
+        this.refreshQueued = false;
+        this.refreshQuiet();
+      }
+    });
     return this.refreshing;
+  }
+
+  /** Best-effort refresh for background paths: failures stay silent by design. */
+  private refreshQuiet(): void {
+    void this.refresh().catch(() => undefined);
   }
 
   private async loadLists(): Promise<void> {
@@ -594,7 +611,7 @@ export class MuseCodeIconController {
     }
     this.refreshHandle = this.platform.schedule(() => {
       this.refreshHandle = null;
-      void this.refresh();
+      this.refreshQuiet();
     }, 150);
   }
 
@@ -948,7 +965,7 @@ export class MuseCodeIconController {
           for (const id of Object.keys(this.state.threads)) {
             this.patchFold(id, (f) => (f.meta.goalSeen ? { ...f, meta: { ...f.meta, goalSeen: false } } : f));
           }
-          void this.refresh();
+          this.refreshQuiet();
           const route = this.state.route;
           if (route.kind === "thread") {
             void this.loadThread(route.sessionId);
@@ -1853,7 +1870,12 @@ export class MuseCodeIconController {
       this.toast("info", "Scheduled send dropped", "Its thread is gone.");
       return;
     }
-    await this.send(entry.text, { sessionId: entry.sessionId });
+    if (!(await this.send(entry.text, { sessionId: entry.sessionId }))) {
+      // Already forgotten so it cannot fire twice: hand the text back instead of losing it.
+      this.prefillComposer(entry.sessionId, entry.text);
+      const title = this.state.sessions[entry.sessionId]?.title ?? "its thread";
+      this.toast("info", "Scheduled send kept in the composer", `${title} could not take it right now.`);
+    }
   }
 
   /**
@@ -2190,6 +2212,11 @@ export class MuseCodeIconController {
     this.patchFold(request.sessionId, (f) => {
       const resolved = { ...f.resolved };
       delete resolved[request.approvalId];
+      if (f.approvals[request.approvalId]) {
+        // A fresher request already streamed in while the decision was out: keep it, and only
+        // drop the optimistic marker, or the stale copy would clobber the live one.
+        return { ...f, resolved };
+      }
       return { ...f, approvals: { ...f.approvals, [request.approvalId]: request }, resolved };
     });
   }
@@ -2433,8 +2460,15 @@ export class MuseCodeIconController {
     const previous = this.state.titleSettings;
     const rev = ++this.titleSettingsRev;
     this.update((s) => ({ ...s, titleSettings: { enabled, modelId: previous?.modelId ?? null } }));
+    // The rev below drops stale responses but cannot order the requests. Queue the PATCHes
+    // so a slow disable can never persist after a faster re-enable.
+    const run = this.titleSettingsChain.then(() => this.client.setTitleSettings({ enabled }));
+    this.titleSettingsChain = run.then(
+      () => undefined,
+      () => undefined,
+    );
     try {
-      const titleSettings = await this.client.setTitleSettings({ enabled });
+      const titleSettings = await run;
       if (rev === this.titleSettingsRev) {
         this.update((s) => ({ ...s, titleSettings }));
       }
@@ -2450,8 +2484,14 @@ export class MuseCodeIconController {
     const previous = this.state.titleSettings;
     const rev = ++this.titleSettingsRev;
     this.update((s) => ({ ...s, titleSettings: { enabled: previous?.enabled ?? true, modelId } }));
+    // Same chain as setTitleEnabled: both PATCH the same resource.
+    const run = this.titleSettingsChain.then(() => this.client.setTitleSettings({ modelId }));
+    this.titleSettingsChain = run.then(
+      () => undefined,
+      () => undefined,
+    );
     try {
-      const titleSettings = await this.client.setTitleSettings({ modelId });
+      const titleSettings = await run;
       if (rev === this.titleSettingsRev) {
         this.update((s) => ({ ...s, titleSettings }));
       }
@@ -2573,8 +2613,10 @@ export class MuseCodeIconController {
   private takePlanUsage(usage: import("../types.js").PlanUsage, accountId: string | null = null): void {
     const current = this.state.planUsage;
     const currentForAccount = accountId ? this.state.planUsageByAccount[accountId] : undefined;
-    const takeGlobal = !current || current.observedAtMs <= usage.observedAtMs;
-    const takeForAccount = accountId !== null && (!currentForAccount || currentForAccount.observedAtMs <= usage.observedAtMs);
+    // Strictly newer wins, mirroring the server: on a tie the first reading stands instead of
+    // flipping to whichever account the merge happened to visit last.
+    const takeGlobal = !current || current.observedAtMs < usage.observedAtMs;
+    const takeForAccount = accountId !== null && (!currentForAccount || currentForAccount.observedAtMs < usage.observedAtMs);
     if (!takeGlobal && !takeForAccount) {
       return;
     }
@@ -3318,7 +3360,7 @@ export class MuseCodeIconController {
         run: () => void this.addProject(cwd),
       });
     } catch (error) {
-      void this.refresh();
+      this.refreshQuiet();
       this.toast("error", "Could not remove the project", errorMessage(error));
     }
   }
@@ -4552,8 +4594,19 @@ export class MuseCodeIconController {
     const handle = this.platform.schedule(() => {
       id = this.toastBusy(title, detail, { label: "Cancel", run: () => aborter.abort() });
     }, 300);
+    // Cancel stops waiting even when the work ignores the signal: the race settles the
+    // caller at once, and whatever finishes later on the server is its own business.
+    let onAbort: (() => void) | null = null;
+    const cancelled = new Promise<never>((_, reject) => {
+      onAbort = () => reject(new Error("Cancelled."));
+      if (aborter.signal.aborted) {
+        onAbort();
+      } else {
+        aborter.signal.addEventListener("abort", onAbort, { once: true });
+      }
+    });
     try {
-      return await work(aborter.signal);
+      return await Promise.race([work(aborter.signal), cancelled]);
     } catch (error) {
       if (aborter.signal.aborted) {
         this.toast("info", `Stopped ${title.charAt(0).toLowerCase()}${title.slice(1)}`, "It may still be finishing on the server.");
@@ -4561,6 +4614,9 @@ export class MuseCodeIconController {
       }
       throw error;
     } finally {
+      if (onAbort) {
+        aborter.signal.removeEventListener("abort", onAbort);
+      }
       this.platform.cancel(handle);
       this.tasks.delete(key);
       if (id !== null) {

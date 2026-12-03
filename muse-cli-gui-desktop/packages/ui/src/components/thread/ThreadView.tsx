@@ -272,7 +272,10 @@ function ThreadHeader(props: { session: SessionSummary; thread: ThreadState | nu
           <MenuItem icon={<FolderOpenIcon size={14} />} onSelect={() => void controller.openFolder(session.cwd, "files")}>
             {revealLabel()}
           </MenuItem>
-          <MenuItem icon={<CopyIcon size={14} />} onSelect={() => void copyText(session.sessionId)}>
+          <MenuItem
+            icon={<CopyIcon size={14} />}
+            onSelect={() => copyText(session.sessionId).catch(() => controller.toast("error", "Could not copy", "The clipboard refused the text."))}
+          >
             Copy session ID
           </MenuItem>
           <MenuItem icon={<LinkIcon size={14} />} onSelect={() => void copyShareLink()}>

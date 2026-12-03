@@ -1,5 +1,6 @@
 import { describe, it, after } from "node:test";
 import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
 import { EventEmitter } from "node:events";
 import { mkdir, mkdtemp, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -24,6 +25,15 @@ import {
   type OpenTarget,
 } from "../src/server.js";
 import { MuseCodeIconStore, type ExecFn, type ServeTarget } from "@musecodeicon/daemon";
+
+const HAS_GIT = (() => {
+  try {
+    execFileSync("git", ["--version"], { stdio: "ignore" });
+    return true;
+  } catch {
+    return false;
+  }
+})();
 
 interface Call {
   method: string;
@@ -423,6 +433,78 @@ describe("MuseCodeIconServer", () => {
     // Another site holding the same link gets nothing, so sharing the URL hands over no access.
     const cross = await fetch(`${base}/api/health?token=secret`, { headers: { origin: "https://musecodeicon.example" } });
     assert.equal(cross.status, 401);
+  });
+
+  it("answers malformed URLs as bad requests, not server faults", async () => {
+    const connection = new FakeConnection();
+    const { base } = await start(connection);
+    const badEncoding = await fetch(`${base}/api/schedules/%E0%A4%A`, { method: "DELETE" });
+    assert.equal(badEncoding.status, 400);
+    // A bare % never survives URL parsing: raw socket, no client normalization.
+    const { request } = await import("node:http");
+    const port = Number(new URL(base).port);
+    const raw = await new Promise<number>((resolve, reject) => {
+      const req = request({ host: "127.0.0.1", port, path: "/api/schedules/100%", method: "DELETE" }, (res) => {
+        res.resume();
+        resolve(res.statusCode ?? 0);
+      });
+      req.on("error", reject);
+      req.end();
+    });
+    assert.equal(raw, 400);
+  });
+
+  it("treats an undecodable cookie as missing, not a crash", async () => {
+    const connection = new FakeConnection();
+    const { base } = await start(connection, { token: "secret" });
+    const res = await fetch(`${base}/api/health`, { headers: { cookie: "musecodeicon_token=%E0%A4%A" } });
+    assert.equal(res.status, 401);
+  });
+
+  it("reports a refused clone as the request's fault", { skip: !HAS_GIT }, async () => {
+    const connection = new FakeConnection();
+    const { base } = await start(connection);
+    const dir = await mkdtemp(join(tmpdir(), "musecodeicon-clone-"));
+    // Loopback, refused at once: no traffic leaves the box, no network needed.
+    const res = await send(base, "/api/projects/clone", { url: "git://127.0.0.1:9/nope.git", path: join(dir, "out") });
+    assert.equal(res.status, 400);
+    assert.ok((res.json.error as string).length > 0);
+  });
+
+  it("refuses a named account on WSL projects instead of dropping it", async () => {
+    const connection = new FakeConnection();
+    connection.replies.set("session/start", { session: { sessionId: "s9" } });
+    const home = await mkdtemp(join(tmpdir(), "musecodeicon-aonia-"));
+    const aonia = createAonia({ home, platform: "linux", musePath: "muse" });
+    await aonia.createProfile("work");
+    const { base } = await start(connection, {
+      platform: "win32",
+      musePath: "/home/dev/.local/bin/muse",
+      aonia,
+      hostFactory: fakeFactory(connection),
+    });
+    const res = await send(base, "/api/sessions", { cwd: "D:\\work\\proj", accountId: "work" });
+    assert.equal(res.status, 400);
+    assert.match(res.json.error as string, /default login/);
+  });
+
+  it("shares one host between Windows spellings of one folder", async () => {
+    const connection = new FakeConnection();
+    let n = 0;
+    connection.replies.set("session/start", () => ({ session: { sessionId: `s${++n}` } }));
+    const probe: FactoryProbe = { targets: [], exits: [] };
+    const binary = "C:\\Users\\ada\\AppData\\Local\\Programs\\muse\\muse-bin-1.3.0-R1.exe";
+    const { base } = await start(connection, {
+      platform: "win32",
+      musePath: undefined,
+      findNativeMuse: () => ({ binary, dir: "C:\\Users\\ada\\AppData\\Local\\Programs\\muse", version: "1.3.0-R1", launcher: null }),
+      hostFactory: fakeFactory(connection, probe),
+    });
+    const first = await send(base, "/api/sessions", { cwd: "D:\\work\\proj" });
+    const second = await send(base, "/api/sessions", { cwd: "d:/work/proj" });
+    assert.equal(first.status, 200);
+    assert.equal(second.status, 200);
+    assert.equal(probe.targets.length, 1, "one workspace, one host");
   });
 
   it("translates Windows paths at the WSL boundary", async () => {
@@ -2231,6 +2313,24 @@ describe("file viewer", () => {
     assert.equal(await tail.text(), "789");
   });
 
+  it("answers unsatisfiable ranges with 416", async () => {
+    const { base, q } = await project();
+    const past = await fetch(`${base}/api/files/raw?${q("clip.mp4")}`, { headers: { range: "bytes=99-" } });
+    assert.equal(past.status, 416);
+    assert.equal(past.headers.get("content-range"), "bytes */10");
+    const backwards = await fetch(`${base}/api/files/raw?${q("clip.mp4")}`, { headers: { range: "bytes=5-3" } });
+    assert.equal(backwards.status, 416);
+  });
+
+  it("refuses file routes for folders that no longer resolve", async () => {
+    const connection = new FakeConnection();
+    const { base, server } = await start(connection);
+    const store = (server as unknown as { store: MuseCodeIconStore }).store;
+    store.upsertProject("rel/path");
+    const res = await fetch(`${base}/api/files/list?cwd=${encodeURIComponent("rel/path")}&path=`);
+    assert.equal(res.status, 400, "never the daemon's own neighborhood served as the project");
+  });
+
   it("saves an edit, and refuses one made against a file that changed on disk", async () => {
     const { base, root, cwd, q } = await project();
     const { writeFile, readFile, utimes } = await import("node:fs/promises");
@@ -2643,6 +2743,35 @@ describe("slash commands, skills and shell", () => {
 
     const empty = await send(base, "/api/turns", { sessionId: "s1" });
     assert.equal(empty.status, 400, "a message with neither text nor a file is refused");
+  });
+
+  it("serves non-viewable attachments as bytes, never as pages", async () => {
+    const connection = new FakeConnection();
+    connection.replies.set("session/start", { session: { sessionId: "s1" } });
+    connection.replies.set("turn/start", { turnId: "t1", status: "accepted", disposition: "started" });
+    const { base } = await start(connection);
+    const root = await mkdtemp(join(tmpdir(), "musecodeicon-attach-"));
+    await send(base, "/api/sessions", { cwd: root });
+    const html = Buffer.from("<script>alert(1)</script>").toString("base64");
+    const sent = await send(base, "/api/turns", {
+      sessionId: "s1",
+      text: "see attached",
+      attachments: [{ name: "x.html", mediaType: "text/html", base64: html }],
+    });
+    assert.equal(sent.status, 200);
+    const url = sent.json.attachments?.[0]?.url ?? "";
+    assert.match(url, /^\/api\/attachments\//);
+    const served = await fetch(`${base}${url}`);
+    assert.equal(served.headers.get("content-type"), "application/octet-stream");
+    assert.equal(served.headers.get("x-content-type-options"), "nosniff");
+    assert.match(served.headers.get("content-security-policy") ?? "", /sandbox/);
+
+    const bad = await send(base, "/api/turns", {
+      sessionId: "s1",
+      text: "see attached",
+      attachments: [{ name: "x", mediaType: "text/html\r\nX: y", base64: html }],
+    });
+    assert.equal(bad.status, 400, "a smuggled header never reaches the store");
   });
 
   it("lets Muse's own name replace a title derived from a /skill prompt", async () => {

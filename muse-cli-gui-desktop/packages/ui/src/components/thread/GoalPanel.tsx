@@ -105,11 +105,12 @@ function GoalBody(props: { view: GoalView; elapsed: number | null; now: number; 
   const lastUpdate = view.lastProgressAt ?? view.endedAt;
   const newGoal = () => {
     // Keep an unsent draft: it becomes the start of the objective, and nothing is sent until the user does.
-    const draft = document.querySelector<HTMLTextAreaElement>("textarea")?.value.trim() ?? "";
+    // Scoped to the composer: the first textarea in the document may be an approval or edit field.
+    const draft = document.querySelector<HTMLTextAreaElement>("textarea[data-composer-input]")?.value.trim() ?? "";
     controller.prefillComposer(props.sessionId, !draft ? "/goal " : /^\/goal\b/i.test(draft) ? draft : `/goal ${draft}`);
     // The composer takes the text on its next render; put the caret after it.
     requestAnimationFrame(() => {
-      const composer = document.querySelector<HTMLTextAreaElement>("textarea[aria-autocomplete], textarea");
+      const composer = document.querySelector<HTMLTextAreaElement>("textarea[data-composer-input]");
       composer?.focus();
       composer?.setSelectionRange(composer.value.length, composer.value.length);
     });

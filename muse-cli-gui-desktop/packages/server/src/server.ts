@@ -526,7 +526,8 @@ function runProcess(command: string, args: string[], timeoutMs: number): Promise
       if (code === 0) {
         done();
       } else {
-        fail(new HttpError(500, lastLines(stderr) || `${command} exited with code ${code ?? "unknown"}.`));
+        // A refused clone is the request's fault (bad URL, private repo), not the server's.
+        fail(new HttpError(400, lastLines(stderr) || `${command} exited with code ${code ?? "unknown"}.`));
       }
     });
   });
@@ -544,6 +545,8 @@ export function normalizeIso(value: unknown): string | undefined {
 /** Why an SSH project cannot run on a named account. */
 const SSH_ACCOUNT_MESSAGE =
   "SSH projects run on the remote host's own Muse login, so they cannot use a local account. Use the default login.";
+const WSL_ACCOUNT_MESSAGE =
+  "WSL projects run on the default login in this version, so they cannot use a named account yet. Use the default login.";
 
 function normalizeCwd(value: string): string {
   const trimmed = value.trim();
@@ -570,6 +573,17 @@ export function safeFileName(raw: string | null): string {
   return clean.length > 0 ? clean : "file";
 }
 
+/** What an attachment may claim to be: a bare token/token type, never parameters or smuggled newlines. */
+const MEDIA_TYPE_RE = /^[A-Za-z0-9][A-Za-z0-9!#$&^_.+-]*\/[A-Za-z0-9][A-Za-z0-9!#$&^_.+-]*$/;
+
+/** Served inline as claimed; anything else downloads as bytes instead of running as a page. */
+function attachmentContentType(mediaType: string): string {
+  if (/^(image|audio|video)\//.test(mediaType) || mediaType === "application/pdf") {
+    return mediaType;
+  }
+  return "application/octet-stream";
+}
+
 export { deriveTitle };
 
 function errorInfo(error: unknown): { status: number; message: string; kind: string | null } {
@@ -589,6 +603,9 @@ function errorInfo(error: unknown): { status: number; message: string; kind: str
   }
   if (error instanceof SyntaxError) {
     return { status: 400, message: "Request body is not valid JSON.", kind: null };
+  }
+  if (error instanceof URIError) {
+    return { status: 400, message: "That URL is not validly encoded.", kind: null };
   }
   if (kind === "sessionNotFound" || kind === "notFound" || kind === "approvalNotFound" || kind === "userInputNotFound") {
     return { status: 404, message, kind };
@@ -1176,7 +1193,12 @@ export class MuseCodeIconServer {
     for (const part of raw.split(";")) {
       const [key, ...rest] = part.trim().split("=");
       if (key === name) {
-        return decodeURIComponent(rest.join("="));
+        try {
+          return decodeURIComponent(rest.join("="));
+        } catch {
+          // A cookie that will not decode authenticates nothing; the caller answers 401.
+          return null;
+        }
       }
     }
     return null;
@@ -1265,7 +1287,14 @@ export class MuseCodeIconServer {
   }
 
   private async route(req: IncomingMessage, res: ServerResponse): Promise<void> {
-    const url = new URL(req.url ?? "/", "http://localhost");
+    let url: URL;
+    try {
+      url = new URL(req.url ?? "/", "http://localhost");
+    } catch {
+      // A request line that is not even a URL: 400, not a 500 from the outer catch.
+      this.fail(res, 400, "That URL is not validly encoded.");
+      return;
+    }
     const path = url.pathname;
     const method = (req.method ?? "GET").toUpperCase();
     if (!this.cors(req, res)) {
@@ -2279,9 +2308,13 @@ export class MuseCodeIconServer {
       if (!found) {
         throw new HttpError(404, "No such attachment.");
       }
+      // Same viewing policy as the file viewer: nothing served here may run as a page.
       res.writeHead(200, {
-        "content-type": found.record.mediaType,
+        "content-type": attachmentContentType(found.record.mediaType),
         "content-length": String(found.bytes.length),
+        "content-disposition": "inline",
+        "x-content-type-options": "nosniff",
+        "content-security-policy": "sandbox; default-src 'none'; img-src 'self' data:; media-src 'self'; style-src 'unsafe-inline'",
         "cache-control": "private, max-age=86400",
       });
       res.end(Buffer.from(found.bytes));
@@ -2765,7 +2798,9 @@ export class MuseCodeIconServer {
       // host's own login always applies, so a local account never splits one SSH folder into two hosts.
       return `default::${normalizeCwd(cwd)}`;
     }
-    return `${accountId ?? "default"}::${this.hostPathFor(cwd) || "__default__"}`;
+    // One spelling first: native Muse may say `d:/work` where projects say `D:\\work`, and two
+    // spellings must not spawn two hosts for one folder. Runtime translation still applies after.
+    return `${accountId ?? "default"}::${this.hostPathFor(this.storePathFor(cwd)) || "__default__"}`;
   }
 
   private storePathFor(remoteRoot: string): string {
@@ -3258,6 +3293,9 @@ export class MuseCodeIconServer {
         throw new HttpError(400, "Each attachment needs a name, a mediaType and base64 bytes.");
       }
       const name = safeFileName(str(record["name"]));
+      if (!MEDIA_TYPE_RE.test(mediaType)) {
+        throw new HttpError(400, `${name} has an unusable media type.`);
+      }
       const bytes = Buffer.from(base64, "base64");
       if (bytes.length === 0) {
         throw new HttpError(400, `${name} has no content.`);
@@ -3298,6 +3336,8 @@ export class MuseCodeIconServer {
    * server-side from the title, so no request bytes can escape the folder.
    */
   private async writeHandoffFile(cwd: string, title: string, markdown: string): Promise<string> {
+    // Stored folders keep their display spelling, which can be posix on Windows: join() needs the local one.
+    const base = this.localPathFor(cwd);
     const slug =
       title
         .toLowerCase()
@@ -3308,7 +3348,7 @@ export class MuseCodeIconServer {
     const stem = `musecodeicon-thread-${slug}-${day}`;
     let candidate = `${stem}.md`;
     for (let attempt = 0; attempt < 50; attempt += 1) {
-      const taken = await stat(join(cwd, candidate)).then(
+      const taken = await stat(join(base, candidate)).then(
         () => true,
         () => false,
       );
@@ -3317,7 +3357,7 @@ export class MuseCodeIconServer {
       }
       candidate = `${stem}-${attempt + 2}.md`;
     }
-    await writeFile(join(cwd, candidate), markdown, "utf8");
+    await writeFile(join(base, candidate), markdown, "utf8");
     return candidate;
   }
 
@@ -3455,7 +3495,7 @@ export class MuseCodeIconServer {
 
   /** Writes an attached file into the workspace, keeping its name unless one is already taken. */
   private async writeIntoWorkspace(cwd: string, name: string, bytes: Buffer): Promise<string> {
-    const directory = join(cwd, ...ATTACHMENT_DIR);
+    const directory = join(this.localPathFor(cwd), ...ATTACHMENT_DIR);
     await mkdir(directory, { recursive: true });
     const dot = name.lastIndexOf(".");
     const stem = dot > 0 ? name.slice(0, dot) : name;
@@ -4365,7 +4405,11 @@ export class MuseCodeIconServer {
           : {}),
       };
     }
-    // WSL profile env passthrough is P3 (needs WSLENV); accounts on WSL are a later change.
+    // WSL profile env passthrough is P3 (needs WSLENV): refuse a named account rather than
+    // silently running on the wrong login and attributing its spend to the named one.
+    if (accountId) {
+      throw new HttpError(400, WSL_ACCOUNT_MESSAGE);
+    }
     const plan = planServe({
       platform: "win32",
       distro: await this.wslDistro(),
@@ -4669,12 +4713,9 @@ export class MuseCodeIconServer {
     if (isSshCwd(cwd)) {
       throw new HttpError(400, "The file viewer is not available for SSH projects in this version.");
     }
-    let root: string;
-    try {
-      root = resolveUserPath(cwd, await this.pathContext(cwd)).local;
-    } catch {
-      root = this.localPathFor(cwd);
-    }
+    // No fallback: resolving is what validates the folder, and a wrong root would serve the
+    // daemon's own neighborhood as the project. Failures surface as 400s with the reason.
+    const root = resolveUserPath(cwd, await this.pathContext(cwd)).local;
     const target = str(body["path"]) ?? url.searchParams.get("path") ?? "";
     if (method === "GET" && path === "/api/files/list") {
       this.json(res, 200, await listFolder(root, cwd, target));

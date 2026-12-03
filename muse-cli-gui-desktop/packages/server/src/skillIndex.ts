@@ -202,7 +202,14 @@ export class SkillIndex {
     try {
       const parsed = JSON.parse(await readFile(file, "utf8")) as CachedIndex;
       // A file from another version, or one truncated mid-write, is ignored rather than trusted.
-      if (parsed.version !== INDEX_VERSION || !Array.isArray(parsed.skills) || typeof parsed.read !== "number") {
+      // Every field the scan consults is checked: dirs feeds the reuse test, indexedAt the freshness one.
+      if (
+        parsed.version !== INDEX_VERSION ||
+        !Array.isArray(parsed.skills) ||
+        typeof parsed.read !== "number" ||
+        !Array.isArray(parsed.dirs) ||
+        typeof parsed.indexedAt !== "number"
+      ) {
         return;
       }
       this.data = parsed;

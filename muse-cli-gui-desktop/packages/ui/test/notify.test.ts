@@ -103,4 +103,17 @@ describe("notifications", () => {
 
     assert.equal(shown.length, 2);
   });
+
+  it("stays quiet when the notifier cannot even answer", async () => {
+    const broken: Notifier = {
+      permission: async () => {
+        throw new Error("denied");
+      },
+      request: async () => "denied",
+      show: async () => {},
+    };
+    const manager = new NotificationManager(broken, () => ({ enabled: true, focused: false }));
+
+    await manager.announce({ kind: "approval", sessionId: "s1", thread: "notes-app" });
+  });
 });

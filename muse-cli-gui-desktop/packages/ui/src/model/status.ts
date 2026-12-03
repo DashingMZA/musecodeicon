@@ -139,12 +139,21 @@ export function groupByProject(projects: ProjectView[], entries: SidebarEntry[])
  * whose thread is not in the list (settled, archived, or never seen here) stays where it was.
  */
 export function nestSides(entries: SidebarEntry[]): SidebarEntry[] {
-  const present = new Set(entries.map((e) => e.session.sessionId));
+  const byId = new Map(entries.map((e) => [e.session.sessionId, e]));
+  const isRoot = (entry: SidebarEntry): boolean => {
+    const parent = entry.session.sideOf;
+    return !parent || parent === entry.session.sessionId || !byId.has(parent);
+  };
   const sides = new Map<string, SidebarEntry[]>();
+  const attached = new Set<string>();
   for (const entry of entries) {
     const parent = entry.session.sideOf;
-    if (parent && parent !== entry.session.sessionId && present.has(parent)) {
+    const parentEntry = parent ? byId.get(parent) : undefined;
+    // Only a root adopts children: a side-of-side would otherwise attach under a parent the
+    // main loop never emits, vanishing entirely. It stays a root instead.
+    if (parent && parent !== entry.session.sessionId && parentEntry && isRoot(parentEntry)) {
       sides.set(parent, [...(sides.get(parent) ?? []), { ...entry, nested: true }]);
+      attached.add(entry.session.sessionId);
     }
   }
   if (sides.size === 0) {
@@ -152,8 +161,7 @@ export function nestSides(entries: SidebarEntry[]): SidebarEntry[] {
   }
   const out: SidebarEntry[] = [];
   for (const entry of entries) {
-    const parent = entry.session.sideOf;
-    if (parent && parent !== entry.session.sessionId && present.has(parent)) {
+    if (attached.has(entry.session.sessionId)) {
       continue;
     }
     const children = sides.get(entry.session.sessionId) ?? [];
@@ -174,7 +182,8 @@ const STATUS_GROUPS: { id: StatusGroupId; label: string; statuses: ThreadStatus[
   { id: "attention", label: "Needs you", statuses: ["approval", "input"] },
   { id: "running", label: "Working", statuses: ["running"] },
   { id: "review", label: "Ready for review", statuses: ["failed", "unread"] },
-  { id: "idle", label: "Idle", statuses: ["idle"] },
+  // Watching rides with idle: without a group of its own, threads with active monitors vanished.
+  { id: "idle", label: "Idle", statuses: ["idle", "watching"] },
 ];
 
 /** Active threads by what they need; settled ones are left for `settledEntries`. */

@@ -421,6 +421,7 @@ export class DemoClient implements MuseCodeIconClient {
   private handlers = new Set<EventHandler>();
   private sessions = new Map<string, Seeded>();
   private timers = new Set<ReturnType<typeof setTimeout>>();
+  private sessionTimers = new Map<string, Set<ReturnType<typeof setTimeout>>>();
   private readonly now = Date.now();
   private readonly files = new DemoFiles(this.now);
 
@@ -431,14 +432,34 @@ export class DemoClient implements MuseCodeIconClient {
   dispose() {
     for (const t of this.timers) clearTimeout(t);
     this.timers.clear();
+    this.sessionTimers.clear();
   }
 
-  private later(fn: () => void, ms: number) {
+  private later(sessionId: string, fn: () => void, ms: number) {
     const t = setTimeout(() => {
       this.timers.delete(t);
+      this.sessionTimers.get(sessionId)?.delete(t);
       fn();
     }, ms);
     this.timers.add(t);
+    let scoped = this.sessionTimers.get(sessionId);
+    if (!scoped) {
+      scoped = new Set();
+      this.sessionTimers.set(sessionId, scoped);
+    }
+    scoped.add(t);
+  }
+
+  private clearSessionTimers(sessionId: string): void {
+    const scoped = this.sessionTimers.get(sessionId);
+    if (!scoped) {
+      return;
+    }
+    for (const t of scoped) {
+      clearTimeout(t);
+      this.timers.delete(t);
+    }
+    this.sessionTimers.delete(sessionId);
   }
 
   private emit(sessionId: string, method: string, params: Record<string, unknown>) {
@@ -569,27 +590,28 @@ export class DemoClient implements MuseCodeIconClient {
     }
     entry.summary = { ...entry.summary, turnCount: entry.summary.turnCount + 1 };
     this.setLive(sessionId, { activeTurnId: turnId, turnStartedAt: new Date().toISOString(), pendingApprovals: 0, pendingInputs: 0, lastTerminal: null, lastError: null });
-    this.later(() => {
+    this.later(sessionId, () => {
       this.emit(sessionId, "turn/started", { turnId, commandId: turnId });
       this.emit(sessionId, "item/completed", { item: { itemId: uid("item"), kind: "userMessage", status: "completed", revision: 1, text: options?.displayText ?? text, turnId } });
     }, 250);
     const toolId = uid("tool");
     const args = JSON.stringify({ command: "git status --short", description: "Check the working tree" });
-    this.later(() => this.emit(sessionId, "item/started", { item: { itemId: toolId, kind: "toolCall", tool: "bash", status: "inProgress", revision: 1, turnId, args } }), 900);
+    this.later(sessionId, () => this.emit(sessionId, "item/started", { item: { itemId: toolId, kind: "toolCall", tool: "bash", status: "inProgress", revision: 1, turnId, args } }), 900);
     this.later(
+      sessionId,
       () => this.emit(sessionId, "item/completed", { item: { itemId: toolId, kind: "toolCall", tool: "bash", status: "completed", revision: 2, turnId, args, visibleOutput: "" } }),
       1900,
     );
     const replyId = uid("item");
-    this.later(() => this.emit(sessionId, "item/started", { item: { itemId: replyId, kind: "agentMessage", status: "inProgress", revision: 1, text: "", turnId } }), 2400);
+    this.later(sessionId, () => this.emit(sessionId, "item/started", { item: { itemId: replyId, kind: "agentMessage", status: "inProgress", revision: 1, text: "", turnId } }), 2400);
     const words = REPLY.split(/(?<= )/);
     let at = 2500;
     for (let i = 0; i < words.length; i += 3) {
       const chunk = words.slice(i, i + 3).join("");
-      this.later(() => this.emit(sessionId, "item/delta", { itemId: replyId, field: "text", delta: chunk }), at);
+      this.later(sessionId, () => this.emit(sessionId, "item/delta", { itemId: replyId, field: "text", delta: chunk }), at);
       at += 70;
     }
-    this.later(() => {
+    this.later(sessionId, () => {
       this.emit(sessionId, "item/completed", { item: { itemId: replyId, kind: "agentMessage", status: "completed", revision: 2, text: REPLY, turnId } });
       this.emit(sessionId, "session/tokenUsage", {
         turnId,
@@ -607,7 +629,7 @@ export class DemoClient implements MuseCodeIconClient {
   }
 
   async interruptTurn(sessionId: string, turnId?: string) {
-    this.dispose();
+    this.clearSessionTimers(sessionId);
     if (turnId) this.emit(sessionId, "turn/completed", { turnId, terminal: "interrupted", durationMs: 0 });
     this.setLive(sessionId, { activeTurnId: null, turnStartedAt: null, pendingApprovals: 0, pendingInputs: 0, lastTerminal: "interrupted", lastError: null });
   }
@@ -623,7 +645,7 @@ export class DemoClient implements MuseCodeIconClient {
     const turnId = request.turnId!;
     const args = JSON.stringify({ command: "npm test -- routes/projects", description: "Run the route tests" });
     this.setLive(input.sessionId, { activeTurnId: turnId, turnStartedAt: new Date().toISOString(), pendingApprovals: 0, pendingInputs: 0, lastTerminal: null, lastError: null });
-    this.later(() => {
+    this.later(input.sessionId, () => {
       this.emit(input.sessionId, "item/completed", {
         item: {
           itemId: request.itemId,
@@ -640,7 +662,7 @@ export class DemoClient implements MuseCodeIconClient {
     const text = approved
       ? "`GET /v1/projects` now takes `limit` (default 50, max 200) and `cursor`, and answers `{ data, next }`. Both route tests pass."
       : "Understood, I did not run the tests. The pagination change is in `src/routes/projects.ts` whenever you want to check it.";
-    this.later(() => {
+    this.later(input.sessionId, () => {
       this.emit(input.sessionId, "item/completed", { item: { itemId: uid("item"), kind: "agentMessage", status: "completed", revision: 1, text, turnId } });
       this.emit(input.sessionId, "turn/completed", { turnId, terminal: "completed", durationMs: 9 * MIN + 12_000 });
       this.setLive(input.sessionId, { activeTurnId: null, turnStartedAt: null, pendingApprovals: 0, pendingInputs: 0, lastTerminal: "completed", lastError: null });

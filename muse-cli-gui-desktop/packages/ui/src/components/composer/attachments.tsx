@@ -1,5 +1,5 @@
 import { FileTextIcon, PaperclipIcon, XIcon } from "../ui/icons.js";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { AttachmentView, OutgoingAttachment } from "../../types.js";
 import type { EchoAttachment } from "../../model/fold.js";
 import { cn } from "../ui/primitives.js";
@@ -224,6 +224,15 @@ function blobUrl(base64: string, mediaType: string): string | null {
   }
 }
 
+/** Releases preview URLs this tray made. Server URLs pass through untouched. */
+export function revokePreviewUrls(files: readonly { url: string | null }[]): void {
+  for (const file of files) {
+    if (file.url?.startsWith("blob:")) {
+      URL.revokeObjectURL(file.url);
+    }
+  }
+}
+
 /** The tray as it was left: snapshots back into files with fresh preview URLs. */
 export function readDraftFiles(key: string): PendingFile[] {
   try {
@@ -345,23 +354,36 @@ export function SentAttachments(props: { files: (AttachmentView | EchoAttachment
 
 /** An image at full size over the thread; Escape or a click anywhere closes it. */
 function Lightbox(props: { name: string; url: string; onClose: () => void }) {
+  const ref = useRef<HTMLDivElement>(null);
   useEffect(() => {
+    const previouslyFocused = document.activeElement as HTMLElement | null;
+    ref.current?.focus();
     const onKey = (event: KeyboardEvent) => {
       if (event.key === "Escape") {
         event.stopPropagation();
         props.onClose();
       }
+      // Nothing inside takes focus, so Tab stays on the dialog instead of wandering behind it.
+      if (event.key === "Tab") {
+        event.preventDefault();
+        ref.current?.focus();
+      }
     };
     window.addEventListener("keydown", onKey, true);
-    return () => window.removeEventListener("keydown", onKey, true);
+    return () => {
+      window.removeEventListener("keydown", onKey, true);
+      previouslyFocused?.focus?.();
+    };
   }, [props]);
   return (
     <div
+      ref={ref}
       role="dialog"
       aria-modal="true"
       aria-label={props.name}
+      tabIndex={-1}
       onClick={props.onClose}
-      className="overlay-fade fixed inset-0 z-50 flex items-center justify-center bg-[oklch(0_0_0/0.62)] p-8"
+      className="overlay-fade fixed inset-0 z-50 flex items-center justify-center bg-[oklch(0_0_0/0.62)] p-8 outline-none"
     >
       <img src={props.url} alt={props.name} className="modal-pop max-h-full max-w-full rounded-xl object-contain shadow-pop" />
     </div>

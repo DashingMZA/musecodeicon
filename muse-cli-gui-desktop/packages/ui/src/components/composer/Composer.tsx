@@ -12,7 +12,7 @@ import {
   type KeyboardEvent,
   type ReactNode,
 } from "react";
-import { AttachButton, AttachmentTray, persistDraftFiles, readDraftFiles, readFiles, restoreFiles, toOutgoing, toPreview, type PendingFile } from "./attachments.js";
+import { AttachButton, AttachmentTray, persistDraftFiles, readDraftFiles, readFiles, restoreFiles, revokePreviewUrls, toOutgoing, toPreview, type PendingFile } from "./attachments.js";
 import { applyMention, buildMentionContext, extractBarePaths, extractMentions, findMentionToken, splitMentionQuery, splitMentionRef } from "../../model/mentions.js";
 import { CostMeter } from "./CostPanel.js";
 import { resolveSteer } from "./keys.js";
@@ -357,8 +357,23 @@ export function Composer(props: ComposerProps) {
     if (props.readOnly) {
       return;
     }
-    void readFiles(incoming).then((read) => setFiles((current) => [...current, ...read].slice(0, MAX_FILES)));
+    void readFiles(incoming).then((read) =>
+      setFiles((current) => {
+        const combined = [...current, ...read];
+        revokePreviewUrls(combined.slice(MAX_FILES));
+        return combined.slice(0, MAX_FILES);
+      }),
+    );
   };
+  const trayRef = useRef(files);
+  trayRef.current = files;
+  useEffect(
+    () => () => {
+      // Previews regenerate from the persisted snapshots on remount; the old URLs must not linger.
+      revokePreviewUrls(trayRef.current);
+    },
+    [],
+  );
   const removeFile = (id: string) => {
     setFiles((current) => {
       const gone = current.find((file) => file.id === id);
@@ -966,6 +981,7 @@ export function Composer(props: ComposerProps) {
         id={id}
         ref={ref}
         {...{ [FOCUS_HOME]: "" }}
+        data-composer-input=""
         value={text}
         rows={props.variant === "home" ? 3 : 1}
         disabled={props.readOnly}

@@ -155,7 +155,10 @@ function Sources(props: { onPick: (id: SourceId) => void; onPath: (path: string)
           aria-activedescendant={rows[active] ? `${listId}-${rows[active]?.id}` : undefined}
           onChange={(event) => {
             const next = event.currentTarget.value;
-            if (isFullPath(next)) {
+            // A value that transiently forms a full path mid-composition must not yank the
+            // picker into the browse view mid-keystroke; the text still updates below.
+            const composing = "isComposing" in event.nativeEvent && event.nativeEvent.isComposing === true;
+            if (isFullPath(next) && !composing) {
               props.onPath(next);
               return;
             }

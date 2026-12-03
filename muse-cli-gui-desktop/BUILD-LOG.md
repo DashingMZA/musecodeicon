@@ -1102,6 +1102,36 @@ its paging, the index behind that search, and the honest partial-search wording.
 - **Tests:** web frontend build passes; the shipped CSS holds no inset bar and still holds the shine keyframes.
 - **Unreleased.**
 
+## Full-codebase debug sweep
+
+- **Method:** three read-only reviewers (UI model, UI components/web, server/daemon/desktop) reported 36 findings;
+  every one was re-verified against the code by hand before touching anything. Clippy clean, no lint configs exist
+  (only the test workflow gates merges).
+- **Fixed, UI model:** handoff import survives code fences and oversized exports (shrink-before-serialize, last
+  fence wins); malformed location hashes land home instead of crashing; plan-usage ties keep the first reading
+  like the server; watching threads rejoin the by-status sidebar; refresh() rejects so callers report failures
+  (background paths use a quiet wrapper); notifier permission failures stay silent; failed scheduled sends hand
+  text back to the composer; approval restore keeps a fresher streamed request; tracked cancel stops waiting even
+  when the work ignores the signal; side-of-side chats stay visible as roots; title PATCHes share one chain.
+- **Fixed, UI components:** syntax verdicts retire on new edits; terminal follow-up scrolls only its own list;
+  goal drafts read the composer field, not the first textarea; OMP imports apply only to the shown range; preview
+  URLs are released for over-cap and unmounted trays; the lightbox traps and restores focus; clipboard failures are
+  caught; the project picker holds IME compositions; math chunks retry per message; the bulk bar counts live
+  threads; demo interrupts stay in their own thread.
+- **Fixed, server/desktop:** attachments validate media types and serve non-viewables as bytes with nosniff/CSP;
+  malformed URLs and cookies answer 400/401; refused clones report 400; the skill index validates its whole cache;
+  file routes refuse unresolvable folders instead of serving the daemon's neighborhood; Python checks compile
+  without writing bytecode (`-B` was proven ineffective first); unsatisfiable ranges answer 416; the Node
+  sidecar verifies cached archives via a hash sidecar (offline-safe); WSL refuses named accounts loudly; hosts
+  merge Windows spelling variants.
+- **Deliberately not done:** Tauri loopback pinning (real but low-severity, unverifiable without a live browser,
+  risky on the critical path); cross-origin fetch credentials (unverifiable here, incomplete alone); lightbox
+  scroll-lock (minor); submit-path URL revokes (needs an echo-lifecycle design — tracked as known).
+- **Tests:** UI suite green with 12 new cases; server 277 pass with 10 new cases (the 10 EPERM file-viewer
+  failures are pre-existing Windows-only setup issues, unchanged); web 69/69; daemon 61/61. Range and Python
+  behavior also verified live against the real code paths.
+- **Unreleased.**
+
 ## Unofficial notice
 
 MuseCodeIcon is an unofficial community project. Not made, endorsed, or
