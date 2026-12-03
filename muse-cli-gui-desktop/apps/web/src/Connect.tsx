@@ -2,13 +2,17 @@ import { useState, type FormEvent } from "react";
 import { currentDaemon, setDaemon } from "./webClient.js";
 
 /** Trims a typed origin into something fetchable, or null when it is not a URL at all. */
-function asOrigin(value: string): string | null {
+export function asOrigin(value: string): string | null {
   const text = value.trim().replace(/\/$/, "");
   if (!text) {
     return "";
   }
   try {
     const parsed = new URL(text);
+    // A missing scheme still parses ("box:3127" reads as scheme "box:"), so only fetchable schemes pass.
+    if ((parsed.protocol !== "http:" && parsed.protocol !== "https:") || !parsed.host) {
+      return null;
+    }
     return `${parsed.protocol}//${parsed.host}`;
   } catch {
     return null;

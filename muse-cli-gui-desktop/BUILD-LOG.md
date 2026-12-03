@@ -1132,6 +1132,52 @@ its paging, the index behind that search, and the honest partial-search wording.
   behavior also verified live against the real code paths.
 - **Unreleased.**
 
+## Package-by-package audit
+
+Every package reviewed for defects after the debug sweep; route, module and
+test coverage mapped per package, gaps closed with tests, one real bug fixed.
+- **Daemon:** clean on re-read. All five source modules have test files
+  (61/61 green). `setProjectOrder`/`setPinned` are single-statement SQL with no
+  branch logic, so no tests were added for them.
+- **Server:** all 53 routes mapped against the suite; 6 had no direct test.
+  Added 4 route tests (`/api/skills/page` paging and search, `/api/files/open`
+  opener wiring plus a 403 escape refusal, `/api/models` bare and
+  session-scoped, `/api/worktrees/prune` empty/SSH refusals that never spawn
+  git) and a CLI `--help` spawn test. `/api/projects/order` and
+  `/api/projects/pin` are thin forwards over the single-statement store calls
+  above, reviewed and left untested. Full suite: 282 pass; the 11 file-viewer
+  failures are the known Windows-only EPERM symlink setup issue (verified
+  EPERM again, unrelated to these changes).
+- **UI:** model layer already covered; closed the pure-function gaps with an
+  `externalHref` test (outside links pass, `javascript:`/`data:`/`file:` and
+  same-origin links stay inside) and a `highlightCode` test proving the
+  highlighter escapes markup at all three `dangerouslySetInnerHTML` sites.
+  Reviewed every other untested pure module (dictation, speech, sampled,
+  clipboard, lazy, icons, math config): no defects — the dictation
+  `true`-on-mic-failure return is correct because its `onError` callback
+  already reported the specific failure, and a NaN speech rate is unreachable
+  through JSON settings. Scanned all components for missing list keys and
+  unbalanced listeners: clean (contributor model ids are distinct, so picker
+  values stay unique). Suite: 564/564.
+- **Web:** read `Connect.tsx`/`main.tsx`, reviewed the demo client (scripted
+  playback, type-checked). **Fixed:** `asOrigin` accepted `box:3127` as scheme
+  `box:` and produced a garbage origin, so the most likely typo got a generic
+  "could not reach" instead of the "does not look like a URL" message; only
+  http/https with a host pass now. Exported `asOrigin` with a test. Suite:
+  71/71.
+- **Desktop:** read the boot/close/navigation paths in `main.rs`,
+  `window_state.rs` (8 arithmetic tests) and the `redraw.rs` unsafe blocks
+  (null-checked callbacks, poison-tolerant locks, no unwrap/panic): no
+  defects. Reviewed `bundle-server.mjs`/`fetch-node.mjs` (checksum-verified
+  sidecar, pinned tar, loud failures). Rust: 16/16.
+- **Root:** no `bridge-gui/` directory exists (stale path; the bridge is the
+  server package). `tsconfig.base.json` is strict; UI overrides the module
+  system correctly. CI (`test.yml`) runs every workspace suite on Ubuntu, so
+  all new tests are gated — except the Rust tests, which no workflow runs
+  (release only compiles). Wiring them in needs the Rust toolchain plus
+  Tauri's Linux system deps in CI; recommended, not done in this pass.
+- **Unreleased.**
+
 ## Unofficial notice
 
 MuseCodeIcon is an unofficial community project. Not made, endorsed, or

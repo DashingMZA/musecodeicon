@@ -3666,3 +3666,89 @@ describe("scheduled agents", () => {
     assert.ok(!connection.calls.some((c) => c.method === "turn/start"), "nothing sent");
   });
 });
+
+describe("routes the suite did not reach until the audit", () => {
+  it("opens a project file through the opener and refuses escapes", async () => {
+    const { mkdtemp, mkdir, writeFile } = await import("node:fs/promises");
+    const { tmpdir } = await import("node:os");
+    const { join } = await import("node:path");
+    const root = await mkdtemp(join(tmpdir(), "musecodeicon-open-"));
+    await mkdir(join(root, "docs"));
+    await writeFile(join(root, "docs", "note.md"), "hi");
+    const opened: Array<{ path: string; target: OpenTarget }> = [];
+    const connection = new FakeConnection();
+    const { base } = await start(connection, {
+      platform: process.platform,
+      opener: async (path, target) => {
+        opened.push({ path, target });
+      },
+    });
+    const added = await send(base, "/api/projects", { cwd: root });
+    const cwd = added.json.project.cwd as string;
+    const done = await send(base, "/api/files/open", { cwd, path: "docs/note.md" });
+    assert.equal(done.status, 200);
+    assert.equal(opened.length, 1);
+    assert.equal(opened[0]!.target, "files");
+    assert.ok(opened[0]!.path.endsWith(join("docs", "note.md")), opened[0]!.path);
+    const escape = await send(base, "/api/files/open", { cwd, path: "../secret.txt" });
+    assert.equal(escape.status, 403);
+    assert.equal(opened.length, 1, "a refused open never reaches the opener");
+  });
+
+  it("pages the skill catalog and searches it", async () => {
+    const { mkdtemp, mkdir, writeFile } = await import("node:fs/promises");
+    const { tmpdir } = await import("node:os");
+    const { join } = await import("node:path");
+    const home = await mkdtemp(join(tmpdir(), "musecodeicon-skills-"));
+    const skills = join(home, ".agents", "skills");
+    await mkdir(join(skills, "alpha"), { recursive: true });
+    await mkdir(join(skills, "beta"), { recursive: true });
+    await mkdir(join(skills, "gamma"), { recursive: true });
+    await writeFile(join(skills, "alpha", "SKILL.md"), "---\nname: Alpha\ndescription: First helper.\n---\nBody.\n");
+    await writeFile(join(skills, "beta", "SKILL.md"), "Beta does things.\n");
+    await writeFile(join(skills, "gamma", "SKILL.md"), "---\nname: Gamma\ndescription: Third helper.\n---\nBody.\n");
+    const connection = new FakeConnection();
+    const { base } = await start(connection, { home });
+    const first = await get(base, "/api/skills/page?limit=2");
+    assert.equal(first.total, 3);
+    assert.equal(first.skills.length, 2);
+    assert.equal(first.next, 2);
+    assert.deepEqual(
+      first.skills.map((s: { name: string }) => s.name),
+      ["Alpha", "beta"],
+    );
+    const second = await get(base, `/api/skills/page?offset=${first.next}&limit=2`);
+    assert.deepEqual(
+      second.skills.map((s: { name: string }) => s.name),
+      ["Gamma"],
+    );
+    assert.equal(second.next, null);
+    const found = await get(base, "/api/skills/page?q=gamma");
+    assert.deepEqual(
+      found.skills.map((s: { name: string }) => s.name),
+      ["Gamma"],
+    );
+    assert.equal(found.capped, false);
+  });
+
+  it("lists models with and without a session", async () => {
+    const connection = new FakeConnection();
+    const listed = { models: [{ id: "m1" }] };
+    connection.replies.set("model/list", listed);
+    const { base } = await start(connection);
+    assert.deepEqual((await get(base, "/api/models")).models, listed);
+    assert.deepEqual((await get(base, "/api/models?sessionId=s9")).models, listed);
+    const calls = [...connection.calls, ...connection.requests].filter((c) => c.method === "model/list");
+    assert.equal(calls.length, 2);
+    assert.deepEqual(calls[1]!.params, { sessionId: "s9" });
+  });
+
+  it("refuses to prune worktrees without a folder or over SSH", async () => {
+    const connection = new FakeConnection();
+    const { base } = await start(connection);
+    assert.equal((await send(base, "/api/worktrees/prune", {})).status, 400);
+    const remote = await send(base, "/api/worktrees/prune", { cwd: "ssh://host/home/u/repo" });
+    assert.equal(remote.status, 400);
+    assert.match(remote.json.error as string, /SSH/);
+  });
+});
