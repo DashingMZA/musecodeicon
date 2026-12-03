@@ -674,7 +674,8 @@ export function QueuedList(props: { sessionId: string; items: LocalEcho[]; readO
     }
   };
   return (
-    <div className="flex flex-col gap-1.5">
+    // Five rows tall at most: past that the queue scrolls inside instead of squeezing the transcript.
+    <div className="flex max-h-56 flex-col gap-1.5 overflow-y-auto">
       {props.items.map((echo, index) => (
         <QueuedRow
           key={echo.localId}

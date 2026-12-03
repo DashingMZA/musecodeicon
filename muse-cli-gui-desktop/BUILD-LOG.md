@@ -1057,6 +1057,14 @@ its paging, the index behind that search, and the honest partial-search wording.
   wiring has no DOM harness.
 - **Unreleased.**
 
+## Queue list caps at five rows, then scrolls
+
+- **Reported:** clicked suggestions piled up without bound and squeezed the transcript until the chat was unreadable.
+- **Fix** (`QueuedList`): the list holds five rows at most; the sixth scrolls inside the list instead of growing it.
+  Fewer rows still shrink to fit — no wasted space.
+- **Tests:** UI 548/548 green (layout-only change, verified by build).
+- **Unreleased.**
+
 ## Unofficial notice
 
 MuseCodeIcon is an unofficial community project. Not made, endorsed, or
