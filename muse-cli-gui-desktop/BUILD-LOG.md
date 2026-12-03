@@ -1186,6 +1186,20 @@ test coverage mapped per package, gaps closed with tests, one real bug fixed.
   verified Node sidecar and the rest — see the sweep section above).
 - **Version:** 3.4.4 in all eight manifests, `Cargo.toml`, `Cargo.lock` (the app package line) and `tauri.conf.json`; changelog entry added; desktop and root README links and roadmap moved on.
 
+### v3.4.4 shipped
+
+- **Tag `v3.4.4`**, run `47122840809`: guard, desktop-windows, desktop-linux, desktop-macos, notes and
+  checksums — all six green first try.
+- **16 assets**: `MuseCodeIcon_3.4.4_universal.dmg`, `MuseCodeIcon_3.4.4_universal-macos.zip`,
+  `MuseCodeIcon_universal.app.tar.gz` (+`.sig`), `MuseCodeIcon_3.4.4_x64-setup.exe` (+`.sig`) and its
+  portable zip, AppImage/deb/rpm (+`.sig`s) with the Linux portable zip, plus `latest.json` and `SHA256SUMS`.
+- **Checked after publishing, not just the job colours:** `latest.json` reports `version: 3.4.4` for all ten
+  platform keys; the downloaded `MuseCodeIcon_3.4.4_x64-setup.exe` hashes to
+  `b8a25264…3059cc76`, exactly what `SHA256SUMS` carries; the signature is the author's cert (self-signed root,
+  as documented); the release body opens with "What's new in 3.4.4" and the notes above.
+- **README** download links moved to 3.4.4 (desktop and root) and the roadmap
+  gained a line; all in the release commit, so the tag carries them.
+
 ## Unofficial notice
 
 MuseCodeIcon is an unofficial community project. Not made, endorsed, or
