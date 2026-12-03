@@ -1047,6 +1047,16 @@ its paging, the index behind that search, and the honest partial-search wording.
   cases; UI 548/548.
 - **Unreleased.**
 
+## Follow-up chips gray out once sent
+
+- **Reported:** clicked suggestions looked untouched, so sent and unsent chips were indistinguishable.
+- **Fix** (`Transcript.tsx`): each chip dims once its full prompt appears in the thread's sent prompts — which
+  include unsent echoes, so it grays the instant it is clicked (or sent via the pencil path) and stays gray
+  across reloads, with no new state. Clicking again still re-sends.
+- **Tests:** UI 548/548 green; the data contract (unsent echoes in history) was already pinned, the component
+  wiring has no DOM harness.
+- **Unreleased.**
+
 ## Unofficial notice
 
 MuseCodeIcon is an unofficial community project. Not made, endorsed, or

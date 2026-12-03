@@ -6,7 +6,7 @@ import { memo, useEffect, useMemo, useRef, useState, type KeyboardEvent, type Re
 import { useStickToBottom } from "use-stick-to-bottom";
 import { useApp, useController, useNow } from "../../app/context.js";
 import { useSampled } from "../../app/sampled.js";
-import { buildTurns, inheritedTurns, sideStart, type EchoAttachment, type LocalEcho, type ThreadFold, type TurnView } from "../../model/fold.js";
+import { buildTurns, inheritedTurns, promptHistory, sideStart, type EchoAttachment, type LocalEcho, type ThreadFold, type TurnView } from "../../model/fold.js";
 import {
   describeTool,
   formatClock,
@@ -540,6 +540,10 @@ function FollowUpChips(props: { turn: TurnView; readOnly: boolean; sessionId: st
   }
   const parsed = parseSuggestions(turn.final.text ?? "");
   const chips = parsed.length ? parsed : fallbackSuggestions(mode);
+  const fold = useApp((s) => s.threads[props.sessionId]?.fold ?? null);
+  // A chip grays out once its prompt went: sent prompts include unsent echoes, so the
+  // chip dims the instant it is clicked and stays dim across reloads.
+  const sent = useMemo(() => new Set(fold ? promptHistory(fold) : []), [fold]);
   return (
     <div data-testid="suggest-chips" className="flex flex-wrap gap-2 pt-1">
       {chips.map((suggestion, index) => {
@@ -554,11 +558,16 @@ function FollowUpChips(props: { turn: TurnView; readOnly: boolean; sessionId: st
             {suggestion.label}
           </button>
         );
+        const used = sent.has(suggestion.full);
         return (
         <span
           key={`${suggestion.label}:${index}`}
           data-testid="suggest-chip"
-          className="inline-flex h-7 shrink-0 items-center overflow-hidden rounded-md bg-raised text-sm font-medium whitespace-nowrap text-fg shadow-btn"
+          data-sent={used || undefined}
+          className={cn(
+            "inline-flex h-7 shrink-0 items-center overflow-hidden rounded-md bg-raised text-sm font-medium whitespace-nowrap text-fg shadow-btn",
+            used && "opacity-40",
+          )}
         >
           {suggestion.full !== suggestion.label ? (
             <Tip label={suggestion.full} side="top">
