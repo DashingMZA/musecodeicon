@@ -1178,6 +1178,14 @@ test coverage mapped per package, gaps closed with tests, one real bug fixed.
   Tauri's Linux system deps in CI; recommended, not done in this pass.
 - **Unreleased.**
 
+## v3.4.4 — Connect address check, thirty sweep repairs
+
+- **Ships:** the Connect screen rejecting scheme-less daemon addresses, and the
+  thirty debug-sweep repairs (failed/scheduled sends handing text back,
+  watching sidebar, retiring syntax verdicts, caught clipboard failures,
+  verified Node sidecar and the rest — see the sweep section above).
+- **Version:** 3.4.4 in all eight manifests, `Cargo.toml`, `Cargo.lock` (the app package line) and `tauri.conf.json`; changelog entry added; desktop and root README links and roadmap moved on.
+
 ## Unofficial notice
 
 MuseCodeIcon is an unofficial community project. Not made, endorsed, or

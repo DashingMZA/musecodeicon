@@ -9,6 +9,10 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: readonly ChangelogEntry[] = [
   {
+    "version": "3.4.4",
+    "body": "### Fixed\n\n- **A mistyped daemon address says so.** The Connect screen now rejects addresses without a scheme (like `box:3127`) with the URL hint, instead of failing later as unreachable.\n- **Thirty repairs from a full-codebase sweep.** Failed and scheduled sends hand their text back to the composer, watching threads rejoin the sidebar, syntax verdicts retire on new edits, clipboard failures are caught, and the Node sidecar verifies its cached download — the full list is in the build log."
+  },
+  {
     "version": "3.4.3",
     "body": "### New\n\n- **Sends queue first.** The composer queues each message in its thread the instant you send it and delivers in the background, so moving between threads is instant and a switch mid-send cannot retarget anything. Follow-up chips send the same way, and a send that fails hands its text back to the thread's composer.\n- **Queue drops land by midpoint.** The pointer's half of the row decides whether a dragged message lands before or after it, with the gold line on the right side; drags can no longer leak when released outside the window.\n\n### Changed\n\n- **Pasted links stay as pasted.** Lone URLs no longer rewrite themselves to page titles.\n\n### Fixed\n\n- **Skills load only when named.** Automatic matching reads skill names as whole phrases instead of shared description words, so routine prompts stop arriving with unrelated instructions; ties and bare verbs send plain."
   },
