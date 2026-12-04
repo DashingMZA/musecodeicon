@@ -1200,6 +1200,13 @@ test coverage mapped per package, gaps closed with tests, one real bug fixed.
 - **README** download links moved to 3.4.4 (desktop and root) and the roadmap
   gained a line; all in the release commit, so the tag carries them.
 
+## README screenshots recaptured
+
+- All four `docs/assets` shots retaken from the current build at 1920x1230 via
+  demo mode and CDP: home, thread (work log expanded, files panel open with
+  `greeter.py` in the viewer, skills strip), usage and settings. Thread caption
+  updated in both READMEs to match.
+
 ## Unofficial notice
 
 MuseCodeIcon is an unofficial community project. Not made, endorsed, or
