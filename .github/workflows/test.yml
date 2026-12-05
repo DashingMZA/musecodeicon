@@ -44,9 +44,22 @@ jobs:
         working-directory: muse-cli-gui-desktop/apps/desktop/src-tauri
     steps:
       - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          # .nvmrc pins 22; `engines` requires >=22.
+          node-version-file: muse-cli-gui-desktop/.nvmrc
       - uses: dtolnay/rust-toolchain@stable
       - uses: Swatinem/rust-cache@v2
         with:
           workspaces: muse-cli-gui-desktop/apps/desktop/src-tauri
+      # tauri.conf's externalBin names binaries/node-<triple>, checked by the build script even for
+      # `cargo test`. release.yml gets it from beforeBuildCommand; this job has to fetch it itself.
+      - uses: actions/cache@v4
+        with:
+          path: muse-cli-gui-desktop/apps/desktop/.cache/node
+          key: node-sidecar-${{ hashFiles('muse-cli-gui-desktop/apps/desktop/scripts/fetch-node.mjs') }}
+      - name: Fetch the bundled Node sidecar
+        working-directory: muse-cli-gui-desktop
+        run: node apps/desktop/scripts/fetch-node.mjs
       - name: Test the Tauri shell
         run: cargo test --locked
