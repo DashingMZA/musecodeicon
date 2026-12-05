@@ -1275,6 +1275,24 @@ test coverage mapped per package, gaps closed with tests, one real bug fixed.
   full server suite 308 pass with the 11 known Windows `EPERM` symlink
   failures; UI 565/565; web build clean.
 
+### v3.5.0 shipped
+
+- **Tag `v3.5.0`**, run `47576882775`: guard, desktop-windows, desktop-linux, desktop-macos, notes and
+  checksums — all six green first try. Windows built first; macOS and Linux ran in parallel after it.
+- **16 assets**: `MuseCodeIcon_3.5.0_universal.dmg`, `MuseCodeIcon_3.5.0_universal-macos.zip`,
+  `MuseCodeIcon_universal.app.tar.gz` (+`.sig`), `MuseCodeIcon_3.5.0_x64-setup.exe` (+`.sig`) and its
+  portable zip, AppImage/deb/rpm (+`.sig`s) with the Linux portable zip, plus `latest.json` and `SHA256SUMS`.
+- **Checked after publishing, not just the job colours:** `latest.json` is version 3.5.0 with all ten
+  platform keys, every URL under `/download/v3.5.0/` and every entry signed; the downloaded
+  `MuseCodeIcon_3.5.0_x64-setup.exe` hashes to `89ffbfda…be70c42fa`, exactly what `SHA256SUMS` carries;
+  the release body opens with "What's new in 3.5.0" and the notes above.
+- **README** download links moved to 3.5.0 (desktop and root) and the roadmap
+  gained a line; all in the release commit, so the tag carries them.
+- **CI fix after the tag:** the new Rust job failed in run `47576879601` because `cargo test` checks
+  `tauri.conf.json`'s `externalBin` and `binaries/node-<triple>` is gitignored; `release.yml` gets it
+  from `beforeBuildCommand`, the test job did not. It now runs the cached `fetch-node.mjs` first, and
+  that exact sequence passes 16/16 locally.
+
 ## Unofficial notice
 
 MuseCodeIcon is an unofficial community project. Not made, endorsed, or
