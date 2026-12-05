@@ -35,7 +35,7 @@ import type { SkillsState } from "../../model/store.js";
 import { contextUsageOf, estimateTokens, lastTurnSpeed, streamingSpeed } from "../../model/usage.js";
 import { costOf, formatCost, listedPrice } from "../../model/pricing.js";
 import { seedTone } from "../../model/fileicons.js";
-import type { ApprovalMode, PolishMode, ReasoningEffort } from "../../types.js";
+import type { ApprovalMode, PolishMode, ReasoningEffort, SkillEntry } from "../../types.js";
 import { Menu, MenuContent, MenuItem, MenuLabel, MenuOption, MenuRadioGroup, MenuSeparator, MenuTrigger, Modal, Tip, FLOATING } from "../ui/overlays.js";
 import { Button, IconButton, MOD, Spinner, cn } from "../ui/primitives.js";
 import { PixelFlow } from "../ui/PixelFlow.js";
@@ -243,21 +243,94 @@ function MentionMenu(props: {
   );
 }
 
-function slashMenuFor(text: string, caret: number, commands: SlashCommand[], skills: SkillsState | undefined): SlashMenuView | null {
+const NO_SKILLS: SkillEntry[] = [];
+
+/** The query the composer is typing for a skill: after `/skill `, or the command word after `/`. */
+function skillQueryFor(text: string, caret: number): { prefix: "/skill " | "/"; query: string } | null {
+  const naming = /^\/skill\s+(\S*)$/i.exec(text);
+  if (naming && caret === text.length) {
+    return { prefix: "/skill ", query: naming[1] ?? "" };
+  }
+  const first = /^\/(\S*)/.exec(text);
+  if (first && caret >= 1 && caret <= first[0].length) {
+    return { prefix: "/", query: first[1] ?? "" };
+  }
+  return null;
+}
+
+/**
+ * Matches for a skill query from the whole-folder index, debounced. The store's catalog is capped
+ * at a thousand folders per directory; this is what lets `/skill` see the rest of the library.
+ */
+function useRemoteSkillMatches(
+  text: string,
+  caret: number,
+  enabled: boolean,
+): { query: string; skills: SkillEntry[]; loading: boolean } {
+  const controller = useController();
+  const target = enabled ? skillQueryFor(text, caret) : null;
+  const query = target?.query ?? "";
+  // `/skill r` searches at once; a bare `/ro` waits for two letters so built-ins get first say.
+  const active = target !== null && (target.prefix === "/skill " ? query.length >= 1 : query.length >= 2);
+  const [remote, setRemote] = useState<{ query: string; skills: SkillEntry[]; loading: boolean }>({
+    query: "",
+    skills: NO_SKILLS,
+    loading: false,
+  });
+  const seq = useRef(0);
+  useEffect(() => {
+    if (!active) {
+      setRemote((current) =>
+        current.query === "" && current.skills.length === 0 && !current.loading
+          ? current
+          : { query: "", skills: NO_SKILLS, loading: false },
+      );
+      return;
+    }
+    const run = (seq.current += 1);
+    // The menu must not look unknown while the answer to this keystroke is in flight.
+    setRemote((current) => (current.query === query ? { ...current, loading: true } : { query, skills: NO_SKILLS, loading: true }));
+    const timer = window.setTimeout(() => {
+      controller
+        .searchSkillEntries(query, 60)
+        .then((skills) => {
+          if (run === seq.current) {
+            setRemote({ query, skills, loading: false });
+          }
+        })
+        .catch(() => {
+          if (run === seq.current) {
+            setRemote({ query, skills: NO_SKILLS, loading: false });
+          }
+        });
+    }, 140);
+    return () => window.clearTimeout(timer);
+  }, [active, query, controller]);
+  return remote;
+}
+
+function slashMenuFor(
+  text: string,
+  caret: number,
+  commands: SlashCommand[],
+  skills: SkillsState | undefined,
+  remoteLoading = false,
+): SlashMenuView | null {
   const first = /^\/(\S*)/.exec(text);
   if (!first) {
     return null;
   }
   const loading = !skills || skills.status === "loading";
+  const waiting = loading || remoteLoading;
   const error = skills?.status === "error" ? skills.error : null;
   // Only while typing the command word: a caret before the slash is not typing a command.
   if (caret >= 1 && caret <= first[0].length) {
     const query = first[1] as string;
     const items = matchSlash(commands, query);
     if (items.length > 0 || !query) {
-      return { kind: "list", items, loading, error, prefix: "/" };
+      return { kind: "list", items, loading: waiting, error, prefix: "/" };
     }
-    return loading ? { kind: "loading", prefix: "/" } : { kind: "unknown", name: query.toLowerCase(), prefix: "/" };
+    return waiting ? { kind: "loading", prefix: "/" } : { kind: "unknown", name: query.toLowerCase(), prefix: "/" };
   }
   const naming = /^\/skill\s+(\S*)$/i.exec(text);
   if (naming && caret === text.length) {
@@ -266,14 +339,17 @@ function slashMenuFor(text: string, caret: number, commands: SlashCommand[], ski
       naming[1] as string,
     );
     if (items.length > 0) {
-      return { kind: "list", items, loading, error, prefix: "/skill " };
+      return { kind: "list", items, loading: waiting, error, prefix: "/skill " };
+    }
+    if (waiting) {
+      return { kind: "loading", prefix: "/skill " };
     }
   }
   const parsed = parseSlash(text);
   if (!parsed || resolveSlash(parsed, commands, skills?.skills ?? []).kind !== "unknown") {
     return null;
   }
-  return loading ? { kind: "loading", prefix: "/" } : { kind: "unknown", name: parsed.name, prefix: "/" };
+  return waiting ? { kind: "loading", prefix: "/" } : { kind: "unknown", name: parsed.name, prefix: "/" };
 }
 
 /** As many files per message as the server takes. */
@@ -395,14 +471,19 @@ export function Composer(props: ComposerProps) {
       void controller.loadSkills(props.cwd);
     }
   }, [slashing, props.cwd, controller]);
+  // The catalog is capped; these matches come from the whole-folder index as the user types.
+  const remote = useRemoteSkillMatches(text, caret, slashing);
+  const remoteQuery = slashing ? (skillQueryFor(text, caret)?.query ?? "") : "";
+  const remoteSkills = remote.query === remoteQuery ? remote.skills : NO_SKILLS;
+  const remoteLoading = remote.query === remoteQuery && remote.loading;
   const commands = useMemo(
-    () => slashCommands(skills?.skills ?? [], { inThread: Boolean(props.sessionId) }),
-    [skills?.skills, props.sessionId],
+    () => slashCommands([...(skills?.skills ?? []), ...remoteSkills], { inThread: Boolean(props.sessionId) }),
+    [skills?.skills, remoteSkills, props.sessionId],
   );
   const word = /^\/\S*/.exec(text)?.[0] ?? null;
   /** The menu for a caret position. Keys read the caret live: a restored draft moves it without a select event. */
   const menuAt = (at: number): SlashMenuView | null => {
-    const view = slashing ? slashMenuFor(text, at, commands, skills) : null;
+    const view = slashing ? slashMenuFor(text, at, commands, skills, remoteLoading) : null;
     return view && dismissed !== word ? view : null;
   };
   const menu = menuAt(caret);
@@ -1429,6 +1510,17 @@ function ModelPicker(props: { sessionId: string | null; side: PickerSide }) {
   const current = props.sessionId ? sessionModel : (preferred ?? models.find((m) => m.isDefault)?.modelId ?? null);
   const model = models.find((m) => m.modelId === current);
   const contributor = model?.contributor ?? /contributor/i.test(current ?? "");
+  const providers = useApp((s) => s.providers);
+  const columns = providers?.columns ?? [];
+  // The router the app is routed through, when it is no longer offerable at all.
+  const offlineRouter = providers?.activeId && !columns.some((c) => c.providerId === providers.activeId)
+    ? providers.activeId
+    : null;
+  const offlineName = offlineRouter
+    ? (providers?.routers.find((r) => r.id === offlineRouter)?.name ?? offlineRouter)
+    : "";
+  const activeColumn = providers?.activeId ? columns.find((c) => c.providerId === providers.activeId) : undefined;
+  const selectedValue = activeColumn && current ? `${activeColumn.providerId}::${current}` : current;
   return (
     <Menu open={open} onOpenChange={(next) => (next ? controller.setPicker("model") : controller.closePicker("model"))}>
       <MenuTrigger asChild>
@@ -1449,28 +1541,79 @@ function ModelPicker(props: { sessionId: string | null; side: PickerSide }) {
         />
       </MenuTrigger>
       <MenuContent side={props.side} className="w-[330px]">
-        <MenuLabel>Model</MenuLabel>
-        {models.length === 0 ? (
+        {offlineRouter ? (
+          <div className="mx-1 mb-1 rounded-md bg-sunken px-2 py-1.5">
+            <p className="text-xs text-fg">{offlineName} is offline.</p>
+            <p className="mt-0.5 text-2xs text-muted">New turns will fail until you switch back. Your draft is kept.</p>
+            <Button size="sm" variant="secondary" className="mt-1.5" onClick={() => void controller.switchProvider(null)}>
+              Back to Meta
+            </Button>
+          </div>
+        ) : null}
+        {models.length === 0 && columns.length === 0 ? (
           <p className="px-2 pb-2 text-xs text-muted">The model list loads once Muse is running.</p>
         ) : (
-          <MenuRadioGroup value={current ?? ""} onValueChange={(value) => void controller.setModel(value)}>
-            {models.map((m) => (
-              <MenuOption
-                key={m.modelId}
-                value={m.modelId}
-                tone={seedTone(m.modelId)}
-                label={modelDisplayName(m.modelId)}
-                badge={m.contributor ? <ContributorBadge /> : null}
-                description={
-                  m.contributor
-                    ? "Prompts and outputs may be used to improve Meta's products."
-                    : m.contextLimit
-                      ? `${formatTokens(m.contextLimit)} token context`
-                      : undefined
+          <div className="max-h-[60vh] overflow-y-auto">
+            {/* Meta is always the first column: it is the default and cannot be removed. */}
+            <MenuLabel>Meta</MenuLabel>
+            <MenuRadioGroup
+              value={selectedValue ?? ""}
+              onValueChange={(value) => {
+                if (!value.includes("::")) {
+                  void controller.setModel(value);
                 }
-              />
+              }}
+            >
+              {models.map((m) => (
+                <MenuOption
+                  key={m.modelId}
+                  value={m.modelId}
+                  tone={seedTone(m.modelId)}
+                  label={modelDisplayName(m.modelId)}
+                  badge={m.contributor ? <ContributorBadge /> : null}
+                  description={
+                    m.contributor
+                      ? "Prompts and outputs may be used to improve Meta's products."
+                      : m.contextLimit
+                        ? `${formatTokens(m.contextLimit)} token context`
+                        : undefined
+                  }
+                />
+              ))}
+            </MenuRadioGroup>
+            {/* One column per router that is configured, enabled and healthy — nothing else. */}
+            {columns.map((column) => (
+              <div key={column.providerId}>
+                <MenuLabel>{column.name}</MenuLabel>
+                <MenuRadioGroup
+                  value={selectedValue ?? ""}
+                  onValueChange={(value) => {
+                    const [providerId, modelId] = value.split("::");
+                    if (providerId && modelId) {
+                      void controller.selectProviderModel(providerId, modelId);
+                    }
+                  }}
+                >
+                  {column.models.map((modelId) => (
+                    <MenuOption
+                      key={`${column.providerId}::${modelId}`}
+                      value={`${column.providerId}::${modelId}`}
+                      tone={seedTone(modelId)}
+                      label={modelId}
+                      description={
+                        column.providerId === providers?.activeId ? "Active router" : "Switch to this router"
+                      }
+                    />
+                  ))}
+                </MenuRadioGroup>
+              </div>
             ))}
-          </MenuRadioGroup>
+            {columns.length > 0 ? (
+              <p className="px-2 pb-2 pt-1 text-2xs text-subtle">
+                Small local models are weaker at agentic tool use than Meta's.
+              </p>
+            ) : null}
+          </div>
         )}
       </MenuContent>
     </Menu>

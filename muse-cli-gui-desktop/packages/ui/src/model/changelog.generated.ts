@@ -9,6 +9,10 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: readonly ChangelogEntry[] = [
   {
+    "version": "3.5.0",
+    "body": "### New\n\n- **Router providers.** Settings gains a Router providers section: add LM Studio, OpenRouter or any OpenAI-compatible endpoint, test it, and route threads through it. A loopback adapter translates between Muse's provider protocol and Chat Completions, the model picker grows a column per healthy router with Meta always first, and a router that goes offline offers a one-click return to Meta that keeps your draft. Meta stays the default, and Muse's own settings and login are never touched.\n- **Every skill in the library.** `/skill` and the `/name` shortcut now resolve against a whole-folder index, so a skill tens of thousands of folders deep can be searched and invoked, not just the first thousand the catalog lists. The composer searches the full index as you type, and a typed skill name still loads when the capped list never showed it.\n\n### Changed\n\n- **Skill index refresh without rescanning.** The fifteen-minute full rescan is gone: an unchanged library costs one folder listing, a newly installed folder is indexed incrementally, and edits inside existing skills are picked up by one background refresh a day. Restarts keep using the on-disk cache."
+  },
+  {
     "version": "3.4.4",
     "body": "### Fixed\n\n- **A mistyped daemon address says so.** The Connect screen now rejects addresses without a scheme (like `box:3127`) with the URL hint, instead of failing later as unreachable.\n- **Thirty repairs from a full-codebase sweep.** Failed and scheduled sends hand their text back to the composer, watching threads rejoin the sidebar, syntax verdicts retire on new edits, clipboard failures are caught, and the Node sidecar verifies its cached download — the full list is in the build log."
   },

@@ -3,6 +3,9 @@ import {
   parseAccounts,
   parseFeedSettings,
   parseModelList,
+  parseProviders,
+  parseRouter,
+  parseRouterStatus,
   parseSandboxSettings,
   parseTitleSettings,
   parseYoloSettings,
@@ -31,11 +34,16 @@ import {
   type PlanUsageByAccount,
   type PolishMode,
   type ProjectView,
+  type ProvidersSnapshot,
   type ReasoningEffort,
+  type RouterKind,
+  type RouterStatus,
+  type RouterView,
   type SandboxSettings,
   type SessionSummary,
   type ShellRun,
   type SkillCatalog,
+  type SkillEntry,
   type SkillFoldersView,
   type SkillIndexStatusView,
   type SkillPageView,
@@ -325,6 +333,66 @@ export class WebMuseCodeIconClient implements MuseCodeIconClient {
     return parseModelList(result.models);
   }
 
+  async listProviders(): Promise<ProvidersSnapshot> {
+    return parseProviders(await call<unknown>("GET", "/api/providers"));
+  }
+
+  async saveProvider(input: {
+    id?: string;
+    name?: string;
+    kind: RouterKind;
+    baseUrl: string;
+    apiKey?: string;
+    enabled: boolean;
+  }): Promise<RouterView> {
+    const result = await call<{ router: unknown }>("POST", "/api/providers", input);
+    const router = parseRouter(result.router);
+    if (!router) {
+      throw new Error("The server did not return the saved router.");
+    }
+    return router;
+  }
+
+  async removeProvider(id: string): Promise<ProvidersSnapshot> {
+    return parseProviders(await call<unknown>("DELETE", `/api/providers/${enc(id)}`));
+  }
+
+  async testProvider(id: string): Promise<RouterView> {
+    const result = await call<{ router: unknown }>("POST", `/api/providers/${enc(id)}/test`);
+    const router = parseRouter(result.router);
+    if (!router) {
+      throw new Error("The server did not return the tested router.");
+    }
+    return router;
+  }
+
+  async refreshProviderModels(id: string): Promise<RouterView> {
+    const result = await call<{ router: unknown }>("POST", `/api/providers/${enc(id)}/models`);
+    const router = parseRouter(result.router);
+    if (!router) {
+      throw new Error("The server did not return the refreshed router.");
+    }
+    return router;
+  }
+
+  async switchProvider(id: string | null): Promise<ProvidersSnapshot> {
+    return parseProviders(await call<unknown>("POST", "/api/providers/switch", { id }));
+  }
+
+  async routerStatus(): Promise<RouterStatus> {
+    return parseRouterStatus(await call<unknown>("GET", "/api/router/status"));
+  }
+
+  async startLmStudio(input: { model?: string; id?: string } = {}): Promise<{ ok: boolean; detail: string; router?: RouterView }> {
+    const result = await call<{ ok?: unknown; detail?: unknown; router?: unknown }>("POST", "/api/router/start", input);
+    const router = result.router === undefined ? undefined : (parseRouter(result.router) ?? undefined);
+    return {
+      ok: result.ok === true,
+      detail: typeof result.detail === "string" ? result.detail : "",
+      ...(router ? { router } : {}),
+    };
+  }
+
   async getTitleSettings(): Promise<TitleSettings> {
     return parseTitleSettings(await call<unknown>("GET", "/api/title-settings"));
   }
@@ -431,6 +499,12 @@ export class WebMuseCodeIconClient implements MuseCodeIconClient {
   }
   skillIndexStatus(): Promise<SkillIndexStatusView> {
     return call<SkillIndexStatusView>("GET", `/api/skills/index`);
+  }
+  async searchSkillEntries(q: string, limit = 40): Promise<SkillEntry[]> {
+    return (await call<{ skills: SkillEntry[] }>("GET", `/api/skills/matches?q=${enc(q)}&limit=${limit}`)).skills;
+  }
+  async lookupSkill(name: string): Promise<SkillEntry | null> {
+    return (await call<{ skill: SkillEntry | null }>("GET", `/api/skills/lookup?name=${enc(name)}`)).skill;
   }
   listSkillPage(cwd: string, offset: number, q: string): Promise<SkillPageView> {
     const query = q.trim() === "" ? "" : `&q=${enc(q.trim())}`;

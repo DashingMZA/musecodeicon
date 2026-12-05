@@ -3420,6 +3420,17 @@ describe("skill folders", () => {
     assert.equal(found.source, "index");
     assert.equal(found.complete, true);
     assert.deepEqual(found.skills.map((s: { id: string }) => s.id), ["folder:beta"]);
+
+    // The composer's dynamic /skill list: entries only, no server paths.
+    const matches = await get(base, "/api/skills/matches?q=alpha");
+    assert.equal(matches.source, "index");
+    assert.deepEqual(matches.skills.map((s: { id: string }) => s.id), ["folder:alpha"]);
+    assert.equal(matches.skills[0].path, undefined, "a skill's file path never reaches the browser");
+    // Exact lookup reaches a skill the capped catalog may not have listed.
+    const lookup = await get(base, "/api/skills/lookup?name=alpha-skill");
+    assert.equal(lookup.skill.id, "folder:alpha");
+    assert.equal(lookup.skill.path, undefined);
+    assert.equal((await get(base, "/api/skills/lookup?name=nope")).skill, null);
   });
 
   it("keeps skill folders, lists their skills, and serves their bodies", async () => {

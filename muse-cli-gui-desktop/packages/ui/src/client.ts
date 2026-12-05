@@ -21,6 +21,7 @@ import type {
   ScheduleView,
   SessionSummary,
   SkillCatalog,
+  SkillEntry,
   SkillFoldersView,
   SkillIndexStatusView,
   SkillPageView,
@@ -33,6 +34,11 @@ import type {
   WorkflowAction,
   WorktreeView,
   YoloSettings,
+  PickerColumn,
+  ProvidersSnapshot,
+  RouterKind,
+  RouterStatus,
+  RouterView,
 } from "./types.js";
 import { listedPrice } from "./model/pricing.js";
 
@@ -121,6 +127,22 @@ export interface MuseCodeIconClient {
   cancelUserInput(sessionId: string, userInputId: string): Promise<void>;
   clarifyUserInput(sessionId: string, userInputId: string, content: string): Promise<void>;
   listModels(sessionId?: string): Promise<ModelOption[]>;
+  /** Every saved router plus the model picker's per-provider columns. */
+  listProviders(): Promise<ProvidersSnapshot>;
+  /** Saves a router and probes it; the answer is the router as Settings now shows it. */
+  saveProvider(input: { id?: string; name?: string; kind: RouterKind; baseUrl: string; apiKey?: string; enabled: boolean }): Promise<RouterView>;
+  /** Forgets a router; it leaves the picker immediately. */
+  removeProvider(id: string): Promise<ProvidersSnapshot>;
+  /** Re-probes a router and caches its models. */
+  testProvider(id: string): Promise<RouterView>;
+  /** The Settings Test button and the picker's Refresh share this. */
+  refreshProviderModels(id: string): Promise<RouterView>;
+  /** Routes threads through a router, or back to Meta with null. */
+  switchProvider(id: string | null): Promise<ProvidersSnapshot>;
+  /** Adapter and LM Studio health. */
+  routerStatus(): Promise<RouterStatus>;
+  /** Cold-starts LM Studio (and loads a model when one is named). */
+  startLmStudio(input?: { model?: string; id?: string }): Promise<{ ok: boolean; detail: string; router?: RouterView }>;
   getTitleSettings(): Promise<TitleSettings>;
   setTitleSettings(patch: { enabled?: boolean; modelId?: string | null }): Promise<TitleSettings>;
   getSandboxSettings(): Promise<SandboxSettings>;
@@ -161,6 +183,10 @@ export interface MuseCodeIconClient {
   searchSkills(offset: number, q: string): Promise<SkillSearchView>;
   /** Where the index stands; asking starts a build when there is none. */
   skillIndexStatus(): Promise<SkillIndexStatusView>;
+  /** Matches across every skill folder for the composer's dynamic /skill list; no paths. */
+  searchSkillEntries(q: string, limit?: number): Promise<SkillEntry[]>;
+  /** One folder skill by name or id, even when the capped catalog never listed it. */
+  lookupSkill(name: string): Promise<SkillEntry | null>;
   /** The full instructions of a skill, without its frontmatter. */
   skillBody(cwd: string, skillId: string): Promise<string>;
   openFolder(cwd: string, target: "files" | "editor"): Promise<void>;
@@ -292,6 +318,95 @@ export function parseFeedSettings(value: unknown): FeedSettings {
   const r = (value && typeof value === "object" ? value : {}) as Record<string, unknown>;
   return {
     catchUp: r["catchUp"] === true,
+  };
+}
+
+/** Parse the providers endpoint; malformed entries are dropped rather than shown. */
+export function parseProviders(value: unknown): ProvidersSnapshot {
+  const root = (value && typeof value === "object" ? value : {}) as Record<string, unknown>;
+  const rawRouters = Array.isArray(root["routers"]) ? root["routers"] : [];
+  const routers: RouterView[] = rawRouters.flatMap((raw) => {
+    const router = parseRouter(raw);
+    return router ? [router] : [];
+  });
+  const rawColumns = Array.isArray(root["columns"]) ? root["columns"] : [];
+  const columns: PickerColumn[] = rawColumns.flatMap((raw) => {
+    const column = (raw ?? {}) as Record<string, unknown>;
+    if (typeof column["providerId"] !== "string") {
+      return [];
+    }
+    const models = Array.isArray(column["models"])
+      ? column["models"].filter((m): m is string => typeof m === "string")
+      : [];
+    if (models.length === 0) {
+      return [];
+    }
+    return [{
+      providerId: column["providerId"],
+      name: typeof column["name"] === "string" ? column["name"] : column["providerId"],
+      kind: (typeof column["kind"] === "string" ? column["kind"] : "openai-compatible") as RouterKind,
+      models,
+    }];
+  });
+  const meta = (root["metaDefaults"] ?? {}) as Record<string, unknown>;
+  return {
+    activeId: typeof root["activeId"] === "string" ? root["activeId"] : null,
+    routers,
+    columns,
+    metaDefaults: {
+      provider: typeof meta["provider"] === "string" ? meta["provider"] : null,
+      model: typeof meta["model"] === "string" ? meta["model"] : null,
+    },
+  };
+}
+
+/** Parse one router; null when it has no id. */
+export function parseRouter(value: unknown): RouterView | null {
+  const router = (value && typeof value === "object" ? value : {}) as Record<string, unknown>;
+  if (typeof router["id"] !== "string") {
+    return null;
+  }
+  const probe = router["lastProbe"];
+  const lastProbe =
+    probe && typeof probe === "object" && typeof (probe as Record<string, unknown>)["ok"] === "boolean"
+      ? {
+          ok: (probe as Record<string, unknown>)["ok"] === true,
+          at: typeof (probe as Record<string, unknown>)["at"] === "number" ? ((probe as Record<string, unknown>)["at"] as number) : 0,
+          detail: typeof (probe as Record<string, unknown>)["detail"] === "string" ? ((probe as Record<string, unknown>)["detail"] as string) : "",
+        }
+      : null;
+  return {
+    id: router["id"],
+    name: typeof router["name"] === "string" ? router["name"] : router["id"],
+    kind: (typeof router["kind"] === "string" ? router["kind"] : "openai-compatible") as RouterKind,
+    baseUrl: typeof router["baseUrl"] === "string" ? router["baseUrl"] : "",
+    enabled: router["enabled"] === true,
+    models: Array.isArray(router["models"]) ? router["models"].filter((m): m is string => typeof m === "string") : [],
+    configured: router["configured"] === true,
+    healthy: router["healthy"] === true,
+    active: router["active"] === true,
+    inPicker: router["inPicker"] === true,
+    lastProbe,
+  };
+}
+
+/** Parse the router-status endpoint; a malformed answer reads as "down". */
+export function parseRouterStatus(value: unknown): RouterStatus {
+  const root = (value && typeof value === "object" ? value : {}) as Record<string, unknown>;
+  const adapter = (root["adapter"] ?? {}) as Record<string, unknown>;
+  const lm = (root["lmStudio"] ?? {}) as Record<string, unknown>;
+  return {
+    adapter: {
+      listening: adapter["listening"] === true,
+      port: typeof adapter["port"] === "number" ? (adapter["port"] as number) : null,
+      providerId: typeof adapter["providerId"] === "string" ? (adapter["providerId"] as string) : null,
+    },
+    lmStudio: {
+      available: lm["available"] === true,
+      running: lm["running"] === true,
+      detail: typeof lm["detail"] === "string" ? (lm["detail"] as string) : "",
+    },
+    activeId: typeof root["activeId"] === "string" ? (root["activeId"] as string) : null,
   };
 }
 

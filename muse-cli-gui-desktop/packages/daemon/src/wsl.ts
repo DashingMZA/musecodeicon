@@ -140,12 +140,18 @@ export function planServe(options: {
   sandboxDisabled?: boolean;
   /** Pass `muse serve --disable-sandbox --trust-workspace`, the `muse --yolo` posture for the host. */
   yoloEnabled?: boolean;
+  /**
+   * Route model traffic through `--base-url`, the loopback provider adapter.
+   * Absent keeps Muse on its own default provider (Meta).
+   */
+  baseUrl?: string | null;
 }): ServePlan {
   const platform = options.platform ?? process.platform;
   const serveArgs = [
     "serve",
     ...(options.sandboxDisabled || options.yoloEnabled ? ["--disable-sandbox"] : []),
     ...(options.yoloEnabled ? ["--trust-workspace"] : []),
+    ...(options.baseUrl ? ["--base-url", options.baseUrl] : []),
   ];
   if (platform === "win32" && options.runtime !== "native") {
     const distro = options.distro ?? "Ubuntu";

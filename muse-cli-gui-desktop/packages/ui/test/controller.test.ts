@@ -5,7 +5,15 @@ import { MuseCodeIconController, hashToRoute, staleThreadReason, type Platform }
 import type { AppUpdater, AvailableUpdate } from "../src/model/updates.js";
 import { buildTurns } from "../src/model/fold.js";
 import { ZOOM_MAX, ZOOM_MIN } from "../src/model/store.js";
-import type { SessionSummary, SkillEntry, TranscriptLoad, UserInputRequest } from "../src/types.js";
+import type {
+  ProvidersSnapshot,
+  RouterKind,
+  RouterView,
+  SessionSummary,
+  SkillEntry,
+  TranscriptLoad,
+  UserInputRequest,
+} from "../src/types.js";
 import { historyEvents } from "./fixtures/probe.js";
 
 const SESSION: SessionSummary = {
@@ -149,6 +157,48 @@ class FakeClient implements MuseCodeIconClient {
   async listModels() {
     return [];
   }
+  /** Router providers: no routers here unless a test sets them. */
+  providers: ProvidersSnapshot = { activeId: null, routers: [], columns: [], metaDefaults: { provider: "meta", model: null } };
+  async listProviders() {
+    return this.providers;
+  }
+  async saveProvider(input: { id?: string; name?: string; kind: RouterKind; baseUrl: string; apiKey?: string; enabled: boolean }): Promise<RouterView> {
+    const router: RouterView = {
+      id: input.id ?? "router",
+      name: input.name ?? "Router",
+      kind: input.kind,
+      baseUrl: input.baseUrl,
+      enabled: input.enabled,
+      models: ["m"],
+      configured: true,
+      healthy: true,
+      active: false,
+      inPicker: input.enabled,
+      lastProbe: { ok: true, at: 0, detail: "1 model available." },
+    };
+    this.providers = { ...this.providers, routers: [router] };
+    return router;
+  }
+  async removeProvider(id: string) {
+    this.providers = { ...this.providers, routers: this.providers.routers.filter((r) => r.id !== id) };
+    return this.providers;
+  }
+  async testProvider() {
+    return this.providers.routers[0]!;
+  }
+  async refreshProviderModels() {
+    return this.providers.routers[0]!;
+  }
+  async switchProvider(id: string | null) {
+    this.providers = { ...this.providers, activeId: id };
+    return this.providers;
+  }
+  async routerStatus() {
+    return { adapter: { listening: false, port: null, providerId: null }, lmStudio: { available: false, running: false, detail: "" }, activeId: null };
+  }
+  async startLmStudio() {
+    return { ok: false, detail: "not installed" };
+  }
   titleSettings = { enabled: true, modelId: null as string | null };
   titleError: Error | null = null;
   titleGate: Promise<void> | null = null;
@@ -289,6 +339,24 @@ class FakeClient implements MuseCodeIconClient {
   skillPages: Array<{ offset: number; q: string }> = [];
   /** Every index search the controller forwarded. */
   skillSearches: Array<{ offset: number; q: string }> = [];
+  /** Skills the whole-folder index knows but the capped catalog does not list. */
+  extraSkills: SkillEntry[] = [];
+  /** Every exact-name lookup the controller forwarded. */
+  skillLookups: string[] = [];
+  async searchSkillEntries(q: string, limit = 40) {
+    const needle = q.trim().toLowerCase();
+    const all = [...this.skills, ...this.extraSkills];
+    return (needle === "" ? all : all.filter((skill) => `${skill.name} ${skill.displayName} ${skill.description}`.toLowerCase().includes(needle))).slice(0, limit);
+  }
+  async lookupSkill(name: string) {
+    this.skillLookups.push(name);
+    const wanted = name.trim().toLowerCase().replace(/^folder:/, "");
+    return (
+      [...this.skills, ...this.extraSkills].find(
+        (skill) => skill.id.toLowerCase() === wanted || skill.name.toLowerCase() === wanted || skill.id.toLowerCase() === `folder:${wanted}`,
+      ) ?? null
+    );
+  }
   async searchSkills(offset: number, q: string) {
     this.skillSearches.push({ offset, q });
     const page = { skills: offset === 0 ? this.skills : [], total: this.skills.length, next: null, examined: this.skills.length, capped: false };
@@ -2259,6 +2327,36 @@ describe("MuseCodeIconController", () => {
     assert.equal(client.sent.at(-1)?.displayText, "/git reply ok");
     assert.equal(controller.store.get().skills["/work/app"]?.status, "ready");
     stop();
+  });
+
+  it("reaches a folder skill past the catalog cap by name", async () => {
+    const client = new FakeClient();
+    // The catalog is capped at a thousand folders; this one sorts past it and is absent.
+    client.skills = [];
+    client.extraSkills = [
+      {
+        id: "folder:late-router",
+        name: "router",
+        displayName: "router",
+        description: "Route requests to the right model.",
+        shortDescription: "Route requests",
+        scope: "folder",
+        activation: "user-invocable-only",
+      },
+    ];
+    const { controller, stop } = await started(client);
+    try {
+      assert.equal(await controller.send("/skill router tidy the routes"), true);
+      assert.deepEqual(client.skillLookups, ["router"], "the capped catalog missed it, so the index was asked");
+      assert.equal(client.sent.at(-1)?.displayText, "/skill router tidy the routes");
+      assert.match(client.sent.at(-1)?.text ?? "", /<skill-body id="folder:late-router">\nInstructions for folder:late-router\.\n<\/skill-body>\n\ntidy the routes$/);
+
+      // The /name shortcut works the same way, with the arguments kept.
+      assert.equal(await controller.send("/router again"), true);
+      assert.match(client.sent.at(-1)?.text ?? "", /<skill-body id="folder:late-router">\nInstructions for folder:late-router\.\n<\/skill-body>\n\nagain$/);
+    } finally {
+      stop();
+    }
   });
 
   it("sets, pauses, resumes and clears goals through Muse's goal commands", async () => {

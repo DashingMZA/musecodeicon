@@ -6,6 +6,7 @@ import { mkdir, readFile, readdir, stat, writeFile } from "node:fs/promises";
 import { homedir } from "node:os";
 import { dirname, extname, join, normalize, posix, resolve, sep, win32 } from "node:path";
 import type { Readable } from "node:stream";
+import { ProvidersService, ProviderError, type UpsertRouterInput } from "./providersService.js";
 import {
   MuseCodeIconMspHost,
   MuseCodeIconStore,
@@ -48,7 +49,7 @@ import { branchProblem, parseWorktreeList, worktreeDirName, type WorktreeEntry }
 import { isMcpName, parseMcpList, type McpServerView } from "./mcp.js";
 import { FileError, listFolder, readProjectFile, resolveInRoot, revertProjectFile, searchProjectFiles, serveProjectFile, writeProjectFile } from "./files.js";
 import { SkillIndex, type SkillIndexStatus } from "./skillIndex.js";
-import { scanSkillFolder, scanSkillPage } from "./skills.js";
+import { scanSkillFolder, scanSkillPage, type FolderSkill } from "./skills.js";
 import { PathError, createDirectory, listDirectory, resolveUserPath, type DirectoryListing, type PathContext } from "./paths.js";
 import {
   SSH_HOME_CACHE_MS,
@@ -123,6 +124,21 @@ function buildVersion(): string {
 }
 
 export const MUSECODEICON_VERSION = buildVersion();
+
+/**
+ * Runs a provider operation, keeping a ProviderError's own status. Anything
+ * else propagates untouched, so a genuine bug still reads as a 500.
+ */
+async function providerRoute<T>(run: () => Promise<T>): Promise<T> {
+  try {
+    return await run();
+  } catch (error) {
+    if (error instanceof ProviderError) {
+      throw new HttpError(error.status, error.message);
+    }
+    throw error;
+  }
+}
 
 export interface HostExit {
   code: number | null;
@@ -809,6 +825,26 @@ export function mergeSessionSkills(rows: readonly SessionSkill[], cli: readonly 
   });
 }
 
+/**
+ * How many folders the composer's dynamic menu reads while the index is still building. The index
+ * covers everything once ready; until then this keeps one keystroke from scanning the whole library.
+ */
+const MATCH_SCAN_BUDGET = 3000;
+
+/** A folder skill as the slash menu needs it: no file path ever leaves the server. */
+function folderSkillView(skill: FolderSkill): SkillView {
+  return {
+    id: skill.id,
+    name: skill.name,
+    displayName: skill.displayName,
+    description: skill.description,
+    shortDescription: skill.shortDescription,
+    scope: "folder",
+    // Muse never sees these files, so the client always inlines the body, like a user-invoked skill.
+    activation: "user-invocable-only",
+  };
+}
+
 /** How much of the scanned folders was actually read, so a capped count never passes for the total. */
 interface SkillFolderScan {
   /** Folder skills read, before names were deduplicated. */
@@ -1014,6 +1050,8 @@ export class MuseCodeIconServer {
     };
   /** `muse login` children in flight, keyed by account id; a reopened modal kills and replaces the old one. */
   private readonly loginChildren = new Map<string, LoginChild>();
+  /** Router profiles, the loopback adapter and LM Studio's lifecycle. */
+  private readonly providers: ProvidersService;
 
   constructor(options: ServerOptions = {}) {
     this.options = {
@@ -1057,6 +1095,10 @@ export class MuseCodeIconServer {
     this.store = new MuseCodeIconStore(
       this.options.dataDir === ":memory:" ? ":memory:" : join(this.options.dataDir, "musecodeicon.db"),
     );
+    // Router profiles live beside the app's own database; `:memory:` keeps them ephemeral.
+    this.providers = new ProvidersService({
+      dataDir: this.options.dataDir === ":memory:" ? null : this.options.dataDir,
+    });
     // Catching up is a mode the user switches on; until then the tail is inert.
     this.tail.setEnabled(this.store.getFeedSettings().catchUp);
     this.aonia = options.aonia ?? createAonia(this.options.musePath ? { musePath: this.options.musePath } : {});
@@ -1093,6 +1135,12 @@ export class MuseCodeIconServer {
     this.scheduleTimer = setInterval(() => void this.runDueSchedules().catch(() => undefined), SCHEDULE_SWEEP_MS);
     this.scheduleTimer.unref?.();
     this.tail.start();
+    // Warm the whole-folder index before anyone types /skill. A persistent install usually has a
+    // cache, so this is a load; a cold build runs behind the app instead of in its first keystroke.
+    // An in-memory server is a test or a one-off, where background reads would only add noise.
+    if (this.options.dataDir !== ":memory:") {
+      void this.skillIndexer().ensure().catch(() => undefined);
+    }
     return { port, host: this.options.host };
   }
 
@@ -1685,8 +1733,45 @@ export class MuseCodeIconServer {
       this.json(res, 200, { ...page, complete: !page.capped, indexedAt: null, source: "scan", state: status.state });
       return true;
     }
+    // Matches for the composer's dynamic /skill list: entries only, never file paths.
+    if (method === "GET" && path === "/api/skills/matches") {
+      const limit = Math.min(100, Math.max(1, Number(url.searchParams.get("limit") ?? "40") || 40));
+      const query = url.searchParams.get("q") ?? "";
+      const index = this.skillIndexer();
+      const status = await index.ensure();
+      const found = index.search(query, 0, limit);
+      if (found) {
+        this.json(res, 200, {
+          skills: found.skills.map(folderSkillView),
+          source: "index",
+          state: status.state,
+          complete: found.complete,
+        });
+        return true;
+      }
+      // The index is still building: a bounded direct scan answers this keystroke quickly, and the
+      // index takes over as soon as it is published.
+      const page = await scanSkillPage(this.skillScanDirs(), 0, limit, query, MATCH_SCAN_BUDGET);
+      this.json(res, 200, {
+        skills: page.skills.map(folderSkillView),
+        source: "scan",
+        state: status.state,
+        complete: !page.capped,
+      });
+      return true;
+    }
+    // One folder skill by name or id, so `/skill <name>` reaches the whole library, not a cap.
+    if (method === "GET" && path === "/api/skills/lookup") {
+      const name = url.searchParams.get("name") ?? "";
+      const skill = await this.findFolderSkill(name);
+      this.json(res, 200, { skill: skill ? folderSkillView(skill) : null });
+      return true;
+    }
     if (method === "GET" && path === "/api/slash") {
       const listing = await this.listSkills(normalizeCwd(url.searchParams.get("cwd") ?? ""), url.searchParams.get("sessionId"));
+      // Warm the whole-folder index behind the catalog: the composer's dynamic /skill list and
+      // name resolution then see every folder, while the catalog itself stays small and fast.
+      void this.skillIndexer().ensure().catch(() => undefined);
       this.json(res, 200, { skills: listing.skills, error: listing.error, folders: listing.folders });
       return true;
     }
@@ -2430,6 +2515,68 @@ export class MuseCodeIconServer {
       return true;
     }
 
+    // ---- router providers ---------------------------------------------------
+    // Every handler goes through `providerRoute` so a ProviderError keeps its
+    // own status instead of surfacing as a 500.
+    if (method === "GET" && path === "/api/providers") {
+      this.json(res, 200, {
+        ...(await providerRoute(() => this.providers.view())),
+        metaDefaults: await this.providers.metaDefaults(),
+      });
+      return true;
+    }
+    if (method === "POST" && path === "/api/providers") {
+      const body = await this.readBody(req);
+      const saved = await providerRoute(() =>
+        this.providers.upsert({
+          id: body["id"],
+          name: body["name"],
+          kind: body["kind"],
+          baseUrl: body["baseUrl"],
+          apiKey: body["apiKey"],
+          enabled: body["enabled"],
+        } satisfies UpsertRouterInput),
+      );
+      this.json(res, 200, { router: saved });
+      return true;
+    }
+    if (method === "POST" && path === "/api/providers/switch") {
+      const body = await this.readBody(req);
+      const target = body["id"];
+      if (target !== null && typeof target !== "string") {
+        throw new HttpError(400, "Pass a router id, or null for Meta.");
+      }
+      this.json(res, 200, await providerRoute(() => this.providers.switchTo(target as string | null)));
+      return true;
+    }
+    const providerAction = path.match(/^\/api\/providers\/([a-z0-9_-]{1,64})\/(test|models)$/);
+    if (method === "POST" && providerAction) {
+      const id = providerAction[1] as string;
+      const action = providerAction[2] as string;
+      const router = await providerRoute(() =>
+        action === "test" ? this.providers.test(id) : this.providers.refreshModels(id),
+      );
+      this.json(res, 200, { router });
+      return true;
+    }
+    const providerRemove = path.match(/^\/api\/providers\/([a-z0-9_-]{1,64})$/);
+    if (method === "DELETE" && providerRemove) {
+      await providerRoute(() => this.providers.remove(providerRemove[1] as string));
+      this.json(res, 200, await this.providers.view());
+      return true;
+    }
+    if (method === "GET" && path === "/api/router/status") {
+      this.json(res, 200, await providerRoute(() => this.providers.status()));
+      return true;
+    }
+    if (method === "POST" && path === "/api/router/start") {
+      const body = await this.readBody(req);
+      const model = str(body["model"]);
+      const id = str(body["id"]);
+      this.json(res, 200, await providerRoute(() => this.providers.startLmStudio(model, id)));
+      return true;
+    }
+
     const inputMatch = path.match(/^\/api\/user-input\/(answer|cancel|clarify)$/);
     if (method === "POST" && inputMatch) {
       const action = inputMatch[1] as string;
@@ -3003,6 +3150,16 @@ export class MuseCodeIconServer {
     return this.skillIndex;
   }
 
+  /**
+   * One folder skill by name or id, from the index when it is built and from the folders directly
+   * while it is still building. Starting `ensure` here means the first `/skill` also warms the index.
+   */
+  private async findFolderSkill(reference: string): Promise<FolderSkill | null> {
+    const index = this.skillIndexer();
+    void index.ensure().catch(() => undefined);
+    return index.find(reference);
+  }
+
   /** The skills settings page's data: kept folders plus what the shared agents folder holds. */
   private async skillFoldersView(): Promise<{
     folders: string[];
@@ -3130,7 +3287,12 @@ export class MuseCodeIconServer {
 
   /** A listed skill's instructions, read where Muse keeps them. The path comes from Muse, never from the request. */
   private async skillBody(cwd: string, id: string): Promise<string> {
-    const path = (await this.listCliSkills(cwd)).paths.get(id);
+    let path = (await this.listCliSkills(cwd)).paths.get(id) ?? null;
+    if (!path) {
+      // The catalog is capped at a thousand folders; the index knows the rest, so `/skill <name>`
+      // stays invokable even when the catalog never listed it.
+      path = (await this.findFolderSkill(id))?.path ?? null;
+    }
     if (!path) {
       throw new HttpError(404, "Muse does not list that skill for this workspace.");
     }
@@ -4359,10 +4521,14 @@ export class MuseCodeIconServer {
     // Sandbox posture is fixed at spawn: every host carries the settings as they stand now.
     const sandboxDisabled = this.store.getSandboxSettings().disabled;
     const yoloEnabled = this.store.getYoloSettings().enabled;
+    // An active router is reached through the adapter this process runs on
+    // loopback. An SSH host cannot see that loopback, so those threads stay on Meta.
+    const routerBaseUrl = isSshCwd(cwd) ? null : await this.providers.serveBaseUrl();
     const serveArgs = [
       "serve",
       ...(sandboxDisabled || yoloEnabled ? ["--disable-sandbox"] : []),
       ...(yoloEnabled ? ["--trust-workspace"] : []),
+      ...(routerBaseUrl ? ["--base-url", routerBaseUrl] : []),
     ];
     if (isSshCwd(cwd)) {
       const parsed = parseSshProject(cwd);

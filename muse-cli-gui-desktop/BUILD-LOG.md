@@ -1207,6 +1207,74 @@ test coverage mapped per package, gaps closed with tests, one real bug fixed.
   `greeter.py` in the viewer, skills strip), usage and settings. Thread caption
   updated in both READMEs to match.
 
+## Router providers: LM Studio and any OpenAI-compatible endpoint
+
+- Captured Muse's provider wire format instead of guessing it: `--base-url`
+  pointed at a local logger showed `POST /responses` in the OpenAI Responses
+  shape (`input[]`, `instructions`, namespaced `tools`, `reasoning`, SSE out).
+  Two rejected attempts taught the rest: a 200 body with no frames is
+  `non_sse_response_body`, and frames Muse cannot deserialize are `decode` —
+  the `response` object must carry every field. The accepted sequence
+  (`wire_events_seen: 9`) is in `docs/PROTOCOL.md` with the full transcript.
+- `packages/server/src/providers.ts`: router profiles, URL safety (loopback or
+  private http, https elsewhere, no credentials in the URL), `providers.json`
+  with one `.bak` and atomic writes, and the picker gate (configured, enabled,
+  healthy — all three, or the router is not in the picker at all). LM Studio's
+  CLI is driven for status, start and load.
+- `packages/server/src/providerAdapter.ts`: the 127.0.0.1 adapter. Responses to
+  Chat Completions and back, including namespaced tool flattening, tool-call
+  streaming, `function_call_output` mapping, a whole-body fallback for servers
+  that ignore `stream`, and `response.failed` instead of forwarding when no
+  router is active.
+- Routes: `GET/POST /api/providers`, `DELETE /api/providers/:id`,
+  `POST /api/providers/:id/test|models`, `POST /api/providers/switch`,
+  `GET /api/router/status`, `POST /api/router/start`.
+- `muse serve` gets `--base-url` only when a router is active, so Meta stays the
+  default, needs no restore step, and nothing here writes Muse's settings.json
+  or touches its login.
+- Settings gains a Router providers section (add, test, enable, switch, remove,
+  start LM Studio); the model picker renders one column per qualifying router
+  with Meta always first, plus an offline banner with a one-click return to
+  Meta that keeps the draft.
+- Tests: `packages/server/test/providers.test.ts`, 25 cases — URL safety, the
+  gate in every combination, backup on overwrite, translation, and the adapter
+  against a fake upstream. Suites after the change: UI 564/564, web 71/71,
+  server providers 25/25, Rust 16/16.
+- `scripts/verify_providers.mjs` (per-check PASS/FAIL, non-zero exit) and
+  `scripts/rollback_providers.mjs` (restore `.bak`, clear the active router,
+  re-check that Muse still resolves to Meta).
+- CI now runs the Tauri crate's 16 Rust tests on windows-latest; before this
+  they ran nowhere, since release.yml only compiled on a tag.
+
+## v3.5.0 — router providers, every skill in the library
+
+- **Ships:** router providers (the section above) and `/skill` across the whole
+  library with the new index refresh.
+- **`/skill` past the catalog cap.** The `/api/slash` catalog still scans the
+  first 1,000 folders, which is enough for the strip; `/skill <name>` and
+  `/<name>` now fall back to the whole-folder `SkillIndex` when the catalog
+  misses, and the body is served from the same index. `GET /api/skills/matches`
+  (bounded to 3,000 folders per query) and `GET /api/skills/lookup` back the
+  composer and the controller.
+- **Composer.** Typing `/skill <q>`, or `/<q>` for the bare form once two
+  letters are in, searches the index after 140 ms, merges matches into the
+  menu, and keeps the menu in a loading state instead of declaring the command
+  unknown while the answer is in flight.
+- **Refresh without rescanning.** `SkillIndex` stamps the sorted folder names
+  into a sha1 signature; `ensure()` re-lists folders at most every 30 s and
+  rebuilds only when the signature changes, reusing every unchanged folder.
+  Installing a folder reads only that folder; the daily `INDEX_TTL_MS` refresh
+  (24 h) is the one full read, and it is what picks up edits inside a skill.
+  The cache shape went to version 2, so a 3.4.x cache rebuilds once. Two
+  concurrent requests share one `readdir` pass. An unchanged library therefore
+  costs one directory listing, with no SKILL.md opened.
+- **Version:** 3.5.0 in all eight manifests, `Cargo.toml`, `Cargo.lock` (the
+  app package line) and `tauri.conf.json`; changelog entry added; desktop and
+  root README links, feature list and roadmap moved on.
+- **Verification before tagging:** server build clean, skill/slash tests 43/43,
+  full server suite 308 pass with the 11 known Windows `EPERM` symlink
+  failures; UI 565/565; web build clean.
+
 ## Unofficial notice
 
 MuseCodeIcon is an unofficial community project. Not made, endorsed, or

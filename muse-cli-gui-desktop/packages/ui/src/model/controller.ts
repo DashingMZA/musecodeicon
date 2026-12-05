@@ -10,6 +10,10 @@ import type {
   OutgoingAttachment,
   OutputRange,
   PolishMode,
+  ProvidersSnapshot,
+  RouterKind,
+  RouterStatus,
+  RouterView,
   ReasoningEffort,
   SessionSummary,
   SkillEntry,
@@ -520,6 +524,7 @@ export class MuseCodeIconController {
       this.applyRoute(hashToRoute(this.platform.readHash()), false);
       void this.discoverAll(true);
       void this.loadModels();
+      void this.loadProviders();
       void this.loadTitleSettings();
       void this.loadSandboxSettings();
       void this.loadYoloSettings();
@@ -642,6 +647,127 @@ export class MuseCodeIconController {
     } catch {
       /* the picker falls back to the session's model */
     }
+  }
+
+  /**
+   * The router list and the picker's columns. A failure leaves the previous
+   * answer in place: the picker keeps working on Meta, which is always there.
+   */
+  private async loadProviders(): Promise<void> {
+    try {
+      const providers = await this.client.listProviders();
+      this.update((s) => ({ ...s, providers }));
+    } catch {
+      /* Settings retries; the picker shows Meta alone */
+    }
+  }
+
+  /** Re-reads the router list after Settings changed something. */
+  async refreshProviders(): Promise<void> {
+    await this.loadProviders();
+  }
+
+  async routerStatus(): Promise<RouterStatus | null> {
+    try {
+      return await this.client.routerStatus();
+    } catch (error) {
+      this.toast("error", "Could not read router health", errorMessage(error));
+      return null;
+    }
+  }
+
+  /** Saves (or adds) a router; it only reaches the picker once its probe passed. */
+  async saveProvider(input: {
+    id?: string;
+    name?: string;
+    kind: RouterKind;
+    baseUrl: string;
+    apiKey?: string;
+    enabled: boolean;
+  }): Promise<RouterView | null> {
+    try {
+      const router = await this.client.saveProvider(input);
+      await this.loadProviders();
+      if (router.inPicker) {
+        this.toast("success", `${router.name} is ready`, `${router.models.length} model${router.models.length === 1 ? "" : "s"} in the picker.`);
+      } else {
+        this.toast("info", `${router.name} saved`, router.lastProbe?.detail ?? "Enable it to use it in the picker.");
+      }
+      return router;
+    } catch (error) {
+      this.toast("error", "Could not save that router", errorMessage(error));
+      return null;
+    }
+  }
+
+  async removeProvider(id: string): Promise<void> {
+    try {
+      const providers = await this.client.removeProvider(id);
+      this.update((s) => ({ ...s, providers }));
+      this.toast("success", "Router removed", "Threads on it are back on Meta.");
+    } catch (error) {
+      this.toast("error", "Could not remove that router", errorMessage(error));
+    }
+  }
+
+  async testProvider(id: string): Promise<RouterView | null> {
+    try {
+      const router = await this.client.testProvider(id);
+      await this.loadProviders();
+      return router;
+    } catch (error) {
+      this.toast("error", "Could not test that router", errorMessage(error));
+      return null;
+    }
+  }
+
+  async refreshProviderModels(id: string): Promise<void> {
+    const router = await this.testProvider(id);
+    if (router) {
+      this.toast("info", `${router.name} refreshed`, router.lastProbe?.detail ?? "");
+    }
+  }
+
+  /** Routes threads through a router, or back to Meta with null. */
+  async switchProvider(id: string | null): Promise<boolean> {
+    try {
+      const providers = await this.client.switchProvider(id);
+      this.update((s) => ({ ...s, providers }));
+      const name = id ? (providers.routers.find((r) => r.id === id)?.name ?? id) : "Meta";
+      this.toast("success", `Routing through ${name}`, id ? "New turns use this router." : "Back on Meta.");
+      return true;
+    } catch (error) {
+      this.toast("error", "Could not switch providers", errorMessage(error));
+      return false;
+    }
+  }
+
+  async startLmStudio(): Promise<void> {
+    try {
+      const result = await this.client.startLmStudio();
+      await this.loadProviders();
+      this.toast(result.ok ? "success" : "error", result.ok ? "LM Studio is serving" : "LM Studio did not start", result.detail);
+    } catch (error) {
+      this.toast("error", "Could not start LM Studio", errorMessage(error));
+    }
+  }
+
+  /**
+   * A model picked from a provider column. A router model needs its router
+   * active before the model id means anything, so the switch lands first and
+   * the model only follows once the switch succeeded.
+   */
+  async selectProviderModel(providerId: string, modelId: string): Promise<void> {
+    if (providerId !== "meta") {
+      const active = this.state.providers?.activeId ?? null;
+      if (active !== providerId) {
+        const switched = await this.switchProvider(providerId);
+        if (!switched) {
+          return;
+        }
+      }
+    }
+    await this.setModel(modelId);
   }
 
   private async loadTitleSettings(): Promise<void> {
@@ -3486,6 +3612,20 @@ export class MuseCodeIconController {
     return this.client.skillIndexStatus();
   }
 
+  /** Matches across every folder for the composer's dynamic /skill list. */
+  searchSkillEntries(q: string, limit?: number): Promise<SkillEntry[]> {
+    return this.client.searchSkillEntries(q, limit);
+  }
+
+  /** One folder skill by name or id, even when the capped catalog never listed it. */
+  private async lookupSkill(name: string): Promise<SkillEntry | null> {
+    try {
+      return await this.client.lookupSkill(name);
+    } catch {
+      return null;
+    }
+  }
+
   private setSkills(cwd: string, next: SkillsState): void {
     this.update((s) => ({ ...s, skills: { ...s.skills, [cwd]: next } }));
   }
@@ -3753,6 +3893,12 @@ export class MuseCodeIconController {
     // Resolve against every built-in, so a thread-only command typed outside a thread gets a useful answer.
     const resolved = resolveSlash(parsed, slashCommands(skills, { inThread: true }), skills);
     if (resolved.kind === "unknown") {
+      // The catalog is capped at a thousand folders per directory. A skill past that cap is still
+      // invokable by name: the server's whole-folder index resolves it and serves its body.
+      const found = await this.lookupSlashSkill(parsed);
+      if (found) {
+        return this.runSkill(found.skill, found.args, typed, cwd, options);
+      }
       this.toast("info", `No command named /${resolved.name}`, "Pick one from the list, or send the text as a prompt from the menu.");
       return false;
     }
@@ -3856,6 +4002,25 @@ export class MuseCodeIconController {
       default:
         return false;
     }
+  }
+
+  /**
+   * The skill a typed command names, searched across every folder when the capped catalog missed
+   * it. `/skill <name> …` and the `/name` shortcut both land here.
+   */
+  private async lookupSlashSkill(parsed: ParsedSlash): Promise<{ skill: SkillEntry; args: string } | null> {
+    let name = parsed.name;
+    let args = parsed.args;
+    if (parsed.name === "skill") {
+      const [first = "", ...rest] = parsed.args.split(/\s+/);
+      name = first.replace(/^\//, "");
+      args = rest.join(" ").trim();
+    }
+    if (!name) {
+      return null;
+    }
+    const skill = await this.lookupSkill(name);
+    return skill ? { skill, args } : null;
   }
 
   /** A skill turn: the model loads the skill itself, or gets the body inline when only users may invoke it. */

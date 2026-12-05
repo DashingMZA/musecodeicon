@@ -707,6 +707,53 @@ export interface TranscriptLoad {
   readOnlyReason: string | null;
 }
 
+export type RouterKind = "lmstudio" | "openrouter" | "openai-compatible";
+
+/** One saved OpenAI-compatible router, as Settings shows it. */
+export interface RouterView {
+  id: string;
+  name: string;
+  kind: RouterKind;
+  baseUrl: string;
+  enabled: boolean;
+  /** Model ids the endpoint listed on its last successful probe. */
+  models: string[];
+  /** A saved profile whose endpoint has answered at least once. */
+  configured: boolean;
+  /** The last probe passed. */
+  healthy: boolean;
+  /** Threads are routed through it right now. */
+  active: boolean;
+  /** Configured, enabled and healthy — the only routers the picker shows. */
+  inPicker: boolean;
+  lastProbe: { ok: boolean; at: number; detail: string } | null;
+}
+
+/** One provider column in the model picker. */
+export interface PickerColumn {
+  providerId: string;
+  name: string;
+  kind: RouterKind;
+  models: string[];
+}
+
+/** `/api/providers`: every router plus the picker's columns. */
+export interface ProvidersSnapshot {
+  /** The active router, or null when Meta is the route. */
+  activeId: string | null;
+  routers: RouterView[];
+  columns: PickerColumn[];
+  /** What Muse resolves from settings.json, so the Meta column can say which model is the default. */
+  metaDefaults: { provider: string | null; model: string | null };
+}
+
+/** `/api/router/status`: whether the adapter and LM Studio are up. */
+export interface RouterStatus {
+  adapter: { listening: boolean; port: number | null; providerId: string | null };
+  lmStudio: { available: boolean; running: boolean; detail: string };
+  activeId: string | null;
+}
+
 export type MuseCodeIconEvent =
   | { type: "hello"; version: string }
   | { type: "msp"; sessionId: string; method: string; params: Record<string, unknown>; at: number }

@@ -676,6 +676,32 @@ export class DemoClient implements MuseCodeIconClient {
   async listModels() {
     return MODELS;
   }
+
+  // Demo mode has no server, so no routers: Meta alone, exactly as a fresh install.
+  async listProviders() {
+    return { activeId: null, routers: [], columns: [], metaDefaults: { provider: "meta", model: MODELS[0]?.modelId ?? null } };
+  }
+  async saveProvider(): Promise<never> {
+    throw new Error("demo: routers need a real server");
+  }
+  async removeProvider() {
+    return { activeId: null, routers: [], columns: [], metaDefaults: { provider: "meta", model: MODELS[0]?.modelId ?? null } };
+  }
+  async testProvider(): Promise<never> {
+    throw new Error("demo: routers need a real server");
+  }
+  async refreshProviderModels(): Promise<never> {
+    throw new Error("demo: routers need a real server");
+  }
+  async switchProvider() {
+    return { activeId: null, routers: [], columns: [], metaDefaults: { provider: "meta", model: MODELS[0]?.modelId ?? null } };
+  }
+  async routerStatus() {
+    return { adapter: { listening: false, port: null, providerId: null }, lmStudio: { available: false, running: false, detail: "demo" }, activeId: null };
+  }
+  async startLmStudio() {
+    return { ok: false, detail: "demo: LM Studio needs a real server" };
+  }
   async setSessionModel() {}
   async setApprovalMode() {}
 
@@ -715,6 +741,17 @@ export class DemoClient implements MuseCodeIconClient {
     return side.summary;
   }
 
+  /** The demo's two skills, for the composer's dynamic /skill list. */
+  async searchSkillEntries(q: string, limit = 40) {
+    const all = (await this.listSkills()).skills;
+    const needle = q.trim().toLowerCase();
+    return (needle === "" ? all : all.filter((skill) => `${skill.name} ${skill.displayName} ${skill.description}`.toLowerCase().includes(needle))).slice(0, limit);
+  }
+  async lookupSkill(name: string) {
+    const wanted = name.trim().toLowerCase().replace(/^folder:/, "");
+    const all = (await this.listSkills()).skills;
+    return all.find((skill) => skill.id.toLowerCase() === wanted || skill.name.toLowerCase() === wanted) ?? null;
+  }
   /** The demo's two skills behind a stand-in index, so the strip searches it rather than a page. */
   async searchSkills(offset: number, q: string) {
     const page = await this.listSkillPage("", offset, q);

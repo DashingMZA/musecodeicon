@@ -33,3 +33,20 @@ jobs:
       # Each workspace's `test` script builds first, so this covers the TypeScript too.
       - name: Test every workspace
         run: npm test
+
+  # The Tauri shell's own tests are Rust unit tests (worktree parsing, path
+  # mapping, server-resource resolution). Until this job existed they ran
+  # nowhere in CI: release.yml only compiled the crate on a tag.
+  rust:
+    runs-on: windows-latest
+    defaults:
+      run:
+        working-directory: muse-cli-gui-desktop/apps/desktop/src-tauri
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: muse-cli-gui-desktop/apps/desktop/src-tauri
+      - name: Test the Tauri shell
+        run: cargo test --locked

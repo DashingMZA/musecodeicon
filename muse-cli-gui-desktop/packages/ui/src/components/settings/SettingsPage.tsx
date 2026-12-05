@@ -8,7 +8,7 @@ import type { VoiceLike } from "../../model/speech.js";
 import { modelDisplayName } from "../../model/format.js";
 import type { MuseCodeIconController } from "../../model/controller.js";
 import { CODE_THEMES, ZOOM_MAX, ZOOM_MIN, type AccountLoginState, type CodeTheme, type GroupBy, type ThemePref } from "../../model/store.js";
-import type { AccountView, ApprovalMode, ReasoningEffort } from "../../types.js";
+import type { AccountView, ApprovalMode, ReasoningEffort, RouterKind, RouterStatus } from "../../types.js";
 import { LEVELS, MODES } from "../composer/Composer.js";
 import { CODE_THEME_LABELS, updateSummary } from "../sidebar/Sidebar.js";
 import { Modal } from "../ui/overlays.js";
@@ -1038,6 +1038,10 @@ export function SettingsPage() {
           </Section>
         ) : null}
 
+        <Section title="Router providers">
+          <ProviderSettings controller={controller} />
+        </Section>
+
         <Section title="Environment">
           <Row label="What's new" description="The release notes for this version, as they appear after MuseCodeIcon updates itself.">
             <Button size="sm" variant="secondary" onClick={() => controller.setWhatsNewOpen(true)}>
@@ -1129,5 +1133,175 @@ export function SettingsPage() {
       <RemoveAccountModal account={removing} onOpenChange={(open) => !open && setRemoving(null)} controller={controller} />
       <DeviceLoginModal login={accountLogin} controller={controller} />
     </div>
+  );
+}
+
+/**
+ * Router providers: named OpenAI-compatible endpoints, plus Meta as the
+ * permanent default. Adding, removing or disabling one re-reads the router
+ * list, and the picker follows that list, so no restart is needed.
+ */
+function ProviderSettings(props: { controller: MuseCodeIconController }) {
+  const providers = useApp((s) => s.providers);
+  const { controller } = props;
+  const [kind, setKind] = useState<RouterKind>("lmstudio");
+  const [baseUrl, setBaseUrl] = useState("http://127.0.0.1:1234/v1");
+  const [name, setName] = useState("");
+  const [apiKey, setApiKey] = useState("");
+  const [saving, setSaving] = useState(false);
+  const [status, setStatus] = useState<RouterStatus | null>(null);
+
+  useEffect(() => {
+    void controller.routerStatus().then(setStatus);
+  }, [controller]);
+
+  const routers = providers?.routers ?? [];
+  const save = async () => {
+    setSaving(true);
+    try {
+      await controller.saveProvider({
+        kind,
+        name: name.trim() || undefined,
+        baseUrl: baseUrl.trim(),
+        apiKey: apiKey.trim() || undefined,
+        enabled: true,
+      });
+      setApiKey("");
+      setStatus(await controller.routerStatus());
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  return (
+    <>
+      <Row
+        label="Meta"
+        description={
+          providers?.metaDefaults.model
+            ? `Always available, and the default. Muse's own setting picks ${providers.metaDefaults.model}.`
+            : "Always available, and the default. Nothing here can remove it."
+        }
+      >
+        <Button
+          size="sm"
+          variant="secondary"
+          disabled={!providers?.activeId}
+          onClick={() => void controller.switchProvider(null)}
+        >
+          Use Meta
+        </Button>
+      </Row>
+
+      {routers.map((router) => (
+        <Row
+          key={router.id}
+          label={
+            <span className="inline-flex items-center gap-1.5">
+              {router.name}
+              {router.active ? (
+                <span className="rounded bg-active px-1 py-px text-2xs text-fg">active</span>
+              ) : null}
+            </span>
+          }
+          description={`${router.baseUrl}${
+            router.lastProbe ? ` — ${router.lastProbe.detail}` : " — not tested yet"
+          }`}
+        >
+          <div className="flex flex-wrap items-center justify-end gap-2">
+            <Toggle
+              checked={router.enabled}
+              label={`Enable ${router.name}`}
+              onChange={(on) =>
+                void controller.saveProvider({
+                  id: router.id,
+                  name: router.name,
+                  kind: router.kind,
+                  baseUrl: router.baseUrl,
+                  enabled: on,
+                })
+              }
+            />
+            <Button size="sm" variant="secondary" disabled={router.active} onClick={() => void controller.switchProvider(router.id)}>
+              Use
+            </Button>
+            <Button size="sm" variant="secondary" onClick={() => void controller.testProvider(router.id)}>
+              Test
+            </Button>
+            <Button size="sm" variant="ghost" onClick={() => void controller.removeProvider(router.id)}>
+              <TrashIcon size={13} /> Remove
+            </Button>
+          </div>
+        </Row>
+      ))}
+
+      <Row label="Add a router" description="Any OpenAI-compatible endpoint. Local models are weaker at agentic tool use than Meta's.">
+        <div className="flex w-full min-w-0 flex-col gap-1.5">
+          <Pick
+            value={kind}
+            options={[
+              { value: "lmstudio" as RouterKind, label: "LM Studio" },
+              { value: "openrouter" as RouterKind, label: "OpenRouter" },
+              { value: "openai-compatible" as RouterKind, label: "Other" },
+            ]}
+            onChange={(value) => {
+              setKind(value);
+              setBaseUrl(
+                value === "lmstudio" ? "http://127.0.0.1:1234/v1" : value === "openrouter" ? "https://openrouter.ai/api/v1" : "",
+              );
+            }}
+          />
+          <input
+            type="text"
+            value={name}
+            onChange={(event) => setName(event.target.value)}
+            placeholder="Name (optional)"
+            aria-label="Router name"
+            spellCheck={false}
+            className="h-7 min-w-0 rounded-md bg-sunken px-2 text-xs text-fg outline-none placeholder:text-subtle focus-visible:ring-2 focus-visible:ring-accent"
+          />
+          <input
+            type="url"
+            value={baseUrl}
+            onChange={(event) => setBaseUrl(event.target.value)}
+            placeholder="http://127.0.0.1:1234/v1"
+            aria-label="Router endpoint URL"
+            spellCheck={false}
+            className="h-7 min-w-0 rounded-md bg-sunken px-2 font-mono text-xs text-fg outline-none placeholder:text-subtle focus-visible:ring-2 focus-visible:ring-accent"
+          />
+          <input
+            type="password"
+            value={apiKey}
+            onChange={(event) => setApiKey(event.target.value)}
+            placeholder={kind === "lmstudio" ? "API key (leave empty for LM Studio)" : "API key"}
+            aria-label="Router API key"
+            autoComplete="off"
+            spellCheck={false}
+            className="h-7 min-w-0 rounded-md bg-sunken px-2 font-mono text-xs text-fg outline-none placeholder:text-subtle focus-visible:ring-2 focus-visible:ring-accent"
+          />
+          <p className="text-2xs text-subtle">
+            The key is written to this app&apos;s own providers.json, never to Muse&apos;s settings and never to a log.
+          </p>
+          <div className="flex items-center gap-2">
+            <Button size="sm" variant="secondary" disabled={saving || !baseUrl.trim()} onClick={() => void save()}>
+              <PlusIcon size={13} /> {saving ? "Testing…" : "Add and test"}
+            </Button>
+            {status?.lmStudio.available ? (
+              <Button size="sm" variant="ghost" onClick={() => void controller.startLmStudio()}>
+                <ArrowClockwiseIcon size={13} /> Start LM Studio
+              </Button>
+            ) : null}
+          </div>
+          {status ? (
+            <p className="text-2xs text-subtle">
+              {status.adapter.listening
+                ? `Adapter listening on 127.0.0.1:${status.adapter.port ?? "?"}.`
+                : "Adapter is idle until a router is active."}{" "}
+              {status.lmStudio.detail}
+            </p>
+          ) : null}
+        </div>
+      </Row>
+    </>
   );
 }
