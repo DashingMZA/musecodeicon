@@ -1293,6 +1293,21 @@ test coverage mapped per package, gaps closed with tests, one real bug fixed.
   from `beforeBuildCommand`, the test job did not. It now runs the cached `fetch-node.mjs` first, and
   that exact sequence passes 16/16 locally.
 
+## v3.5.1 — the Rust tests build what they read
+
+- **Ships:** the same window as 3.5.0, rebuilt after the `rust` CI job was repaired.
+- **Why a patch release:** 3.5.0 itself shipped green (run `47576882775`, six jobs), but the `Tests`
+  workflow then failed on main twice — run `47576879601` and `47579144086`, both at
+  `cargo test` with `resource path resources\server.cjs doesn't exist`. `src-tauri/resources` is
+  gitignored build output, and only `release.yml` produced it, through `beforeBuildCommand`.
+  f135896 fetched the Node sidecar but stopped there.
+- **The fix:** the `rust` job now runs `npm ci`, builds daemon/ui/server/web and runs
+  `bundle:server` before `cargo test --locked` — the same sequence `release.yml` uses, proven locally
+  (16/16). Only the workflow changed; no app source moved.
+- **Version:** 3.5.1 in all six `package.json` manifests and `package-lock.json`, `Cargo.toml`, the
+  app's `Cargo.lock` line and `tauri.conf.json`; changelog entry added; desktop and root README
+  download links moved on, while the roadmap line that records what 3.5.0 shipped stays at `v3.5.0`.
+
 ## Unofficial notice
 
 MuseCodeIcon is an unofficial community project. Not made, endorsed, or

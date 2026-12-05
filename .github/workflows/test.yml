@@ -61,5 +61,16 @@ jobs:
       - name: Fetch the bundled Node sidecar
         working-directory: muse-cli-gui-desktop
         run: node apps/desktop/scripts/fetch-node.mjs
+      # tauri.conf's bundle.resources points at src-tauri/resources, which is gitignored build output.
+      # The crate's build script refuses to compile without resources/server.cjs, so the same
+      # bundling release.yml's beforeBuildCommand does has to happen here before `cargo test`.
+      - name: Install
+        working-directory: muse-cli-gui-desktop
+        run: npm ci
+      - name: Build the workspaces and bundle the desktop resources
+        working-directory: muse-cli-gui-desktop
+        run: |
+          npm run build --workspace @musecodeicon/daemon --workspace @musecodeicon/ui --workspace @musecodeicon/server --workspace @musecodeicon/web
+          npm run bundle:server --workspace musecodeicon-desktop
       - name: Test the Tauri shell
         run: cargo test --locked
