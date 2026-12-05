@@ -1307,6 +1307,23 @@ test coverage mapped per package, gaps closed with tests, one real bug fixed.
 - **Version:** 3.5.1 in all six `package.json` manifests and `package-lock.json`, `Cargo.toml`, the
   app's `Cargo.lock` line and `tauri.conf.json`; changelog entry added; desktop and root README
   download links moved on, while the roadmap line that records what 3.5.0 shipped stays at `v3.5.0`.
+- **Verification before tagging:** the repaired sequence run locally — `bundle:server` then
+  `cargo test --locked` 16/16; UI 565/565; web 71/71; server 311 pass with the 11 known Windows
+  `EPERM` symlink `file viewer` subtests (they pass on Linux CI); web build clean.
+
+### v3.5.1 shipped
+
+- **Tag `v3.5.1`**, run `47580793769`: guard, desktop-windows, desktop-macos, desktop-linux, notes and
+  checksums — all six green. Windows built first; macOS and Linux ran in parallel after it.
+- **The `Tests` workflow went green again** (run `47580790590`, 5 m 48 s): the first green run since
+  3.4.4, and the first where the Rust job actually executed its 16 tests on GitHub.
+- **16 assets**: `MuseCodeIcon_3.5.1_universal.dmg`, `MuseCodeIcon_3.5.1_universal-macos.zip`,
+  `MuseCodeIcon_universal.app.tar.gz` (+`.sig`), `MuseCodeIcon_3.5.1_x64-setup.exe` (+`.sig`) and its
+  portable zip, AppImage/deb/rpm (+`.sig`s) with the Linux portable zip, plus `latest.json` and `SHA256SUMS`.
+- **Checked after publishing:** `latest.json` is version 3.5.1 with all ten platform keys, every URL
+  under `/download/v3.5.1/` and every entry signed; the downloaded `MuseCodeIcon_3.5.1_x64-setup.exe`
+  hashes to `50f20ca9…76a280c67`, exactly what `SHA256SUMS` carries; the release body opens with
+  "What's new in 3.5.1" and the notes above; the release is marked Latest.
 
 ## Unofficial notice
 
