@@ -1336,6 +1336,18 @@ test coverage mapped per package, gaps closed with tests, one real bug fixed.
   download links and roadmap moved on; CONTRIBUTING's newest-tag line brought up to date (it was
   still on v3.4.4).
 
+### v3.5.2 shipped
+
+- **Tag `v3.5.2`**, run `47815360061`: guard, desktop-windows, desktop-macos, desktop-linux, notes and
+  checksums — all six green first try.
+- **16 assets**: `MuseCodeIcon_3.5.2_universal.dmg`, `MuseCodeIcon_3.5.2_universal-macos.zip`,
+  `MuseCodeIcon_universal.app.tar.gz` (+`.sig`), `MuseCodeIcon_3.5.2_x64-setup.exe` (+`.sig`) and its
+  portable zip, AppImage/deb/rpm (+`.sig`s) with the Linux portable zip, plus `latest.json` and `SHA256SUMS`.
+- **Checked after publishing:** `latest.json` reports `version: 3.5.2` with all ten platform keys;
+  the downloaded `MuseCodeIcon_3.5.2_x64-setup.exe` hashes to `1f00d89a…0d70cd193`,
+  exactly what `SHA256SUMS` carries; the signature is the author's cert (self-signed root,
+  as documented); the release body opens with "What's new in 3.5.2" and the notes above.
+
 ## Unofficial notice
 
 MuseCodeIcon is an unofficial community project. Not made, endorsed, or
