@@ -1325,6 +1325,17 @@ test coverage mapped per package, gaps closed with tests, one real bug fixed.
   hashes to `50f20ca9…76a280c67`, exactly what `SHA256SUMS` carries; the release body opens with
   "What's new in 3.5.1" and the notes above; the release is marked Latest.
 
+## v3.5.2 — every Meta model in the picker
+
+- **Ships:** Ember, SAM, Voice Transcribe and Image in the model list beside Spark and Wonder;
+  every chat model shows its 1M-token context window, each row explains what the model is for,
+  and contributor tiers keep their data-use warning. Media-only models carry no context number
+  because they take none.
+- **Version:** 3.5.2 in all six `package.json` manifests and `package-lock.json`, `Cargo.toml`, the
+  app's `Cargo.lock` line and `tauri.conf.json`; changelog entry added; desktop and root README
+  download links and roadmap moved on; CONTRIBUTING's newest-tag line brought up to date (it was
+  still on v3.4.4).
+
 ## Unofficial notice
 
 MuseCodeIcon is an unofficial community project. Not made, endorsed, or

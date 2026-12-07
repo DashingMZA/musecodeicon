@@ -9,6 +9,10 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: readonly ChangelogEntry[] = [
   {
+    "version": "3.5.2",
+    "body": "### New\n\n- **Every Meta model in the picker.** Ember, SAM, Voice Transcribe and Image join Spark and Wonder, so the list matches what Meta serves. Each row explains what the model is for, every chat model shows its 1M-token context window, and contributor tiers keep their data-use warning next to it."
+  },
+  {
     "version": "3.5.1",
     "body": "### Fixed\n\n- **The Rust tests actually run.** The Tauri shell's sixteen tests now build the app resources they read before running, so the suite that guards worktree parsing, path mapping and server-resource resolution is checked on every push instead of stopping at a missing bundle file.\n- **A build that passed every suite before it shipped.** The window itself is unchanged from 3.5.0; this release is that app rebuilt with all four suites green before the tag. If you are on 3.5.0, nothing you use moves."
   },
