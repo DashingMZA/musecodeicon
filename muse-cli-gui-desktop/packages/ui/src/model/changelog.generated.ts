@@ -9,6 +9,10 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: readonly ChangelogEntry[] = [
   {
+    "version": "3.5.3",
+    "body": "### New\n\n- **Chimes and popups.** A turn finishing or failing, or a thread asking for you, now plays a short sound even with the window focused, and a question outside the open thread pops a notice that jumps straight to it. One switch in Settings → Notifications turns both off.\n- **A standing Brainstorm follow-ups chip.** Every reply now ends with a brainstorm chip that asks the model for ranked follow-up ideas from the whole conversation without starting any; it never dims as sent. Chips are also better grounded: the model must base each one on your last message and its reply, naming the thread's files and decisions."
+  },
+  {
     "version": "3.5.2",
     "body": "### New\n\n- **Every Meta model in the picker.** Ember, SAM, Voice Transcribe and Image join Spark and Wonder, so the list matches what Meta serves. Each row explains what the model is for, every chat model shows its 1M-token context window, and contributor tiers keep their data-use warning next to it."
   },
