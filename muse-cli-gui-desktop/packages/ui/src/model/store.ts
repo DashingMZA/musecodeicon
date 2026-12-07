@@ -86,6 +86,8 @@ export interface Prefs {
   dismissedTurnErrors: string[];
   /** Raise a system notification when a thread needs attention while the window does not have it. */
   notifications: boolean;
+  /** Play a chime when a turn ends or a thread asks for the user, with a popup that jumps to it. */
+  notifyAlerts: boolean;
   /** When the user last viewed each thread (ISO). */
   lastSeen: Record<string, string>;
   /** Activity before the first launch is treated as already seen. */
@@ -183,6 +185,7 @@ export function defaultPrefs(now = new Date().toISOString()): Prefs {
     dismissedTurnErrors: [],
     // Off until asked for: nobody should be interrupted by something they never turned on.
     notifications: false,
+    notifyAlerts: true,
     lastSeen: {},
     baseline: now,
     defaultMode: "onRequest",
@@ -428,6 +431,7 @@ export function revivePrefs(raw: unknown, fallback: Prefs): Prefs {
     settledChanges: pick("settledChanges", (v) => Array.isArray(v) && v.every((x) => typeof x === "string")),
     dismissedTurnErrors: pick("dismissedTurnErrors", (v) => Array.isArray(v) && v.every((x) => typeof x === "string")),
     notifications: pick("notifications", (v) => typeof v === "boolean"),
+    notifyAlerts: pick("notifyAlerts", (v) => typeof v === "boolean"),
     lastSeen: pick("lastSeen", (v) => typeof v === "object" && v !== null && !Array.isArray(v)),
     baseline: pick("baseline", (v) => typeof v === "string" && !Number.isNaN(Date.parse(v))),
     codeTheme: pick("codeTheme", (v) => CODE_THEMES.includes(v as CodeTheme)),

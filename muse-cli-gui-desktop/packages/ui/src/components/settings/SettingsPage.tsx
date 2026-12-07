@@ -1007,6 +1007,16 @@ export function SettingsPage() {
               onChange={(on) => (on ? void controller.askToNotify() : controller.setPrefs({ notifications: false }))}
             />
           </Row>
+          <Row
+            label="Chime and popup"
+            description="A sound when a turn finishes or a thread asks for you, even in this window, and a popup that jumps to the thread. Needs one click anywhere first: browsers hold audio until then."
+          >
+            <Toggle
+              checked={prefs.notifyAlerts}
+              label="Chime and popup"
+              onChange={(on) => controller.setPrefs({ notifyAlerts: on })}
+            />
+          </Row>
         </Section>
 
         {updates ? (

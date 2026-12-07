@@ -1,6 +1,13 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
-import { SUGGEST_SUFFIX, fallbackSuggestions, parseSuggestions, stripSuggestions } from "../src/model/suggestions.js";
+import {
+  BRAINSTORM_FULL,
+  BRAINSTORM_LABEL,
+  SUGGEST_SUFFIX,
+  fallbackSuggestions,
+  parseSuggestions,
+  stripSuggestions,
+} from "../src/model/suggestions.js";
 
 describe("suggestions", () => {
   it("parses label|full lines", () => {
@@ -8,6 +15,7 @@ describe("suggestions", () => {
     assert.deepEqual(parseSuggestions(text), [
       { label: "Fix everywhere", full: "Apply the fix to every page and verify" },
       { label: "Run tests", full: "Run the full suite" },
+      { label: BRAINSTORM_LABEL, full: BRAINSTORM_FULL, standing: true },
     ]);
   });
 
@@ -17,6 +25,7 @@ describe("suggestions", () => {
       { label: "Review the diff", full: "Review the diff" },
       { label: "Run the tests", full: "Run the tests" },
       { label: "Explain why", full: "Explain why" },
+      { label: BRAINSTORM_LABEL, full: BRAINSTORM_FULL, standing: true },
     ]);
   });
 
@@ -25,12 +34,13 @@ describe("suggestions", () => {
       "one",
       "two",
       "three",
+      BRAINSTORM_LABEL,
     ]);
   });
 
   it("reads a lowercase or unclosed block", () => {
-    assert.deepEqual(parseSuggestions("Done.\n[suggest]\nDo the thing\n[/suggest]").map((s) => s.label), ["Do the thing"]);
-    assert.deepEqual(parseSuggestions("Done.\n[SUGGEST]\nDo the thing").map((s) => s.label), ["Do the thing"]);
+    assert.deepEqual(parseSuggestions("Done.\n[suggest]\nDo the thing\n[/suggest]").map((s) => s.label), ["Do the thing", BRAINSTORM_LABEL]);
+    assert.deepEqual(parseSuggestions("Done.\n[SUGGEST]\nDo the thing").map((s) => s.label), ["Do the thing", BRAINSTORM_LABEL]);
   });
 
   it("ignores a lone mention of the tag", () => {
@@ -65,8 +75,23 @@ describe("suggestions", () => {
 
   it("fallbacks always offer three", () => {
     const chips = fallbackSuggestions();
-    assert.equal(chips.length, 3);
-    assert.ok(chips.every((chip) => chip.label === chip.full));
+    assert.equal(chips.length, 4);
+    assert.ok(chips.slice(0, 3).every((chip) => chip.label === chip.full));
+    assert.equal(chips.at(-1)?.label, BRAINSTORM_LABEL);
+  });
+
+  it("ends every chip list with a standing brainstorm chip", () => {
+    const last = fallbackSuggestions("debug").at(-1);
+    assert.equal(last?.label, BRAINSTORM_LABEL);
+    assert.equal(last?.standing, true);
+    assert.match(BRAINSTORM_FULL, /whole conversation as context/);
+    assert.match(BRAINSTORM_FULL, /ranked by value/);
+    assert.match(BRAINSTORM_FULL, /don't start on any of them/);
+  });
+
+  it("skips its own brainstorm chip when the model wrote one", () => {
+    const chips = parseSuggestions("[SUGGEST]\nBrainstorm more | Brainstorm what to do next\nFix it | Fix it now\n[/SUGGEST]");
+    assert.deepEqual(chips.map((chip) => chip.label), ["Brainstorm more", "Fix it"]);
   });
 
   it("tunes fallbacks to the task mode", () => {
@@ -80,5 +105,7 @@ describe("suggestions", () => {
   it("suffix instructs the model", () => {
     assert.match(SUGGEST_SUFFIX, /\[SUGGEST\]/);
     assert.match(SUGGEST_SUFFIX, /\|/);
+    assert.match(SUGGEST_SUFFIX, /user's last message and your reply/);
+    assert.match(SUGGEST_SUFFIX, /not asked for yet/);
   });
 });

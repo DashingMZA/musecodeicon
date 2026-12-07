@@ -549,7 +549,8 @@ function FollowUpChips(props: { turn: TurnView; readOnly: boolean; sessionId: st
       {chips.map((suggestion, index) => {
         // Sent chips cannot send again; the pencil still can, since editing is deliberate.
         // A same-tick double click also dies in queueSend's dedupe, before any echo exists.
-        const used = sent.has(suggestion.full);
+        // Standing chips stay live: brainstorming twice is the point, not a mistake.
+        const used = !suggestion.standing && sent.has(suggestion.full);
         const send = (
           <button
             type="button"

@@ -13,13 +13,29 @@ export interface Suggestion {
   label: string;
   /** The full follow-up message a click sends. */
   full: string;
+  /** A standing action, not a one-shot: never dims as sent and always stays clickable. */
+  standing?: boolean;
 }
+
+/** The brainstorm chip's fixed label. */
+export const BRAINSTORM_LABEL = "Brainstorm follow-ups";
+
+/**
+ * What the brainstorm chip sends. Deliberately generic about the job: the thread itself is the
+ * context, so the model grounds the ideas in this conversation when the chip is clicked.
+ */
+export const BRAINSTORM_FULL =
+  "Using this whole conversation as context, what are the most valuable follow-ups for this work? " +
+  "Include ideas nobody has raised yet, ranked by value, and don't start on any of them.";
 
 export const SUGGEST_SUFFIX =
   "\n\n[After your reply, end with exactly 3 follow-up suggestions, one per line, " +
   "inside a [SUGGEST]...[/SUGGEST] block. Each line is a short chip label, a |, then the " +
-  "full follow-up message to send when clicked — detailed, specific to the work in this " +
-  "thread, a concrete next message the user could send. Example line: Fix the footer everywhere | Apply the footer link fix to every remaining page footer and verify each one renders. Do not explain the block.]";
+  "full follow-up message to send when clicked — detailed, a concrete next message the user " +
+  "could send. Base each one on the user's last message and your reply above: name its files, " +
+  "features, or decisions, and prefer a useful next step the user has not asked for yet over " +
+  "restating what was just done. Do not add a generic brainstorming line yourself; the app appends " +
+  "one. Example line: Fix the footer everywhere | Apply the footer link fix to every remaining page footer and verify each one renders. Do not explain the block.]";
 
 const BLOCK_RE = /\[SUGGEST\]([\s\S]*?)\[\/SUGGEST\]/i;
 // A block the model never closed (or one still streaming in): the tag alone on its line.
@@ -76,7 +92,18 @@ export function parseSuggestions(text: string): Suggestion[] {
       break;
     }
   }
-  return out;
+  return withBrainstorm(out);
+}
+
+/**
+ * The brainstorm chip goes last, always — unless the model already suggested brainstorming,
+ * in which case its own line stands and there is no duplicate.
+ */
+function withBrainstorm(chips: Suggestion[]): Suggestion[] {
+  if (chips.some((chip) => /brainstorm/i.test(`${chip.label} ${chip.full}`))) {
+    return chips;
+  }
+  return [...chips, { label: BRAINSTORM_LABEL, full: BRAINSTORM_FULL, standing: true }];
 }
 
 function unclosedCut(raw: string): string {
@@ -113,7 +140,7 @@ export const STARTER_PROMPTS = [
 /** Generic chips when a reply carries none; a task mode tunes them to what the thread is doing. */
 export function fallbackSuggestions(mode?: TaskMode): Suggestion[] {
   if (mode === "plan" || mode === "research" || mode === "debug") {
-    return modeFallbackSuggestions(mode).map(asSuggestion);
+    return withBrainstorm(modeFallbackSuggestions(mode).map(asSuggestion));
   }
-  return FALLBACKS.map(asSuggestion);
+  return withBrainstorm(FALLBACKS.map(asSuggestion));
 }

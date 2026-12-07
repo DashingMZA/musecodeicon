@@ -1348,6 +1348,24 @@ test coverage mapped per package, gaps closed with tests, one real bug fixed.
   exactly what `SHA256SUMS` carries; the signature is the author's cert (self-signed root,
   as documented); the release body opens with "What's new in 3.5.2" and the notes above.
 
+## Notification chimes and standing brainstorm chip
+
+- **Chimes:** a turn finishing, failing, or a thread asking for the user now plays a short
+  Web Audio chime, even with the window focused. `model/chime.ts` picks the sound per event,
+  `app/chime.ts` plays it (silent without audio, never throws), and the controller rings it
+  through `attachChime` next to the OS notifier. One `notifyAlerts` pref (on by default, toggle
+  in Settings → Notifications) gates chimes and popups together.
+- **Popup:** a question or approval in any thread but the open one raises a toast with an
+  "Open thread" action that jumps straight to it.
+- **Suggestions:** the model instruction now demands grounding in the user's last message and
+  the reply, naming the thread's files and decisions and preferring unasked-for next steps;
+  a standing "Brainstorm follow-ups" chip goes last under every reply (hover previews the
+  full prompt, never dims as sent, skipped when the model wrote its own).
+- **Skill routing re-verified:** 12 adversarial probes by execution (case, hyphens, ties,
+  instruction verbs, stopwords, substrings) all match the name-only design; uncovered edges
+  locked in as regression tests.
+- **Unreleased.**
+
 ## Unofficial notice
 
 MuseCodeIcon is an unofficial community project. Not made, endorsed, or

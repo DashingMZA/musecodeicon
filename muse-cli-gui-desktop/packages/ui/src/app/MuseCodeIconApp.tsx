@@ -17,6 +17,7 @@ import { zoomStepFromKey, type ZoomStep } from "../model/zoom-shortcut.js";
 import { ControllerProvider, useApp, useController } from "./context.js";
 import { FrameProvider, FrameStrip, WindowControls, type WindowFrame } from "./frame.js";
 import { FocusKeeper, LiveAnnouncer, announce } from "./a11y.js";
+import { playChime } from "./chime.js";
 
 declare global {
   interface WindowEventMap {
@@ -45,6 +46,7 @@ export type MenuCommand = "new-thread" | "settings";
 export function MuseCodeIconApp(props: MuseCodeIconAppProps) {
   const [controller] = useState(() => {
     const created = new MuseCodeIconController(props.client, props.platform);
+    created.attachChime(playChime);
     if (props.notifier) {
       created.attachNotifier(props.notifier);
     }

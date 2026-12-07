@@ -83,7 +83,8 @@ import {
   type ThreadState,
   type Toast,
 } from "./store.js";
-import { NotificationManager, type Notifier } from "./notify.js";
+import { NotificationManager, type Notifier, type NotifyEvent } from "./notify.js";
+import { chimeFor, type ChimeKind } from "./chime.js";
 import { UpdateManager, type AppUpdater } from "./updates.js";
 import { isTaskMode, modePromptPrefix, type TaskMode } from "./modes.js";
 import { shareMessages } from "./shares.js";
@@ -368,6 +369,8 @@ export class MuseCodeIconController {
   private notifications: NotificationManager | null = null;
   /** Kept as well as the manager, because asking for permission is the shell's job, not the manager's. */
   private notifier: Notifier | null = null;
+  /** The shell's chime player, if it attached one: the controller only decides when to ring. */
+  private chime: ((kind: ChimeKind) => void) | null = null;
 
   constructor(
     readonly client: MuseCodeIconClient,
@@ -411,6 +414,11 @@ export class MuseCodeIconController {
    * the desktop OS ships. Call before `start`. Both settings are read per announcement, so turning
    * the switch off or coming back to the window takes effect at once.
    */
+  /** The shell's sound for finished turns and threads asking for the user. Call before `start`. */
+  attachChime(play: (kind: ChimeKind) => void): void {
+    this.chime = play;
+  }
+
   attachNotifier(notifier: Notifier): void {
     this.notifier = notifier;
     this.notifications = new NotificationManager(
@@ -2196,9 +2204,15 @@ export class MuseCodeIconController {
     after: SessionSummary["live"],
   ): void {
     const manager = this.notifications;
-    if (!manager || !after) {
+    if (!after) {
       return;
     }
+    const say = (event: NotifyEvent): void => {
+      if (manager) {
+        void manager.announce(event);
+      }
+      this.signal(event);
+    };
     // An armed thread answers its own approvals, so "needs you" would be a lie told a second before the
     // bypass lands. But a rule-only request offers the bypass nothing to click, so it is left for the
     // user exactly as `autoAllow` leaves it: that one still needs the announcement.
@@ -2207,19 +2221,48 @@ export class MuseCodeIconController {
       (before?.pendingApprovals ?? 0) === 0 &&
       (!this.bypassArmed(sessionId) || this.hasUnanswerableApproval(sessionId))
     ) {
-      void manager.announce({ kind: "approval", sessionId, thread });
+      say({ kind: "approval", sessionId, thread });
     }
     if ((after.pendingInputs ?? 0) > 0 && (before?.pendingInputs ?? 0) === 0) {
-      void manager.announce({ kind: "question", sessionId, thread });
+      say({ kind: "question", sessionId, thread });
     }
     if (after.activeTurnId === null && before?.activeTurnId != null && after.lastTerminal) {
       const failed = Boolean(after.lastError) || after.lastTerminal === "failed";
-      void manager.announce({ kind: "finished", sessionId, thread, failed });
+      say({ kind: "finished", sessionId, thread, failed });
     }
     const status = after.goal?.status ?? null;
     if (status && status !== "active" && status !== (before?.goal?.status ?? null)) {
-      void manager.announce({ kind: "goal", sessionId, thread, status });
+      say({ kind: "goal", sessionId, thread, status });
     }
+  }
+
+  /**
+   * The in-app half of an announcement: a chime for every edge, plus a popup that jumps to the
+   * thread when another thread needs the user. Unlike the system notice this plays while the
+   * window is focused too — a turn finishing in the next project over is still worth hearing.
+   */
+  private signal(event: NotifyEvent): void {
+    if (!this.state.prefs.notifyAlerts) {
+      return;
+    }
+    try {
+      const play = this.chime;
+      if (play) {
+        play(chimeFor(event));
+      }
+    } catch {
+      /* a chime never breaks a turn */
+    }
+    if (event.kind !== "approval" && event.kind !== "question") {
+      return;
+    }
+    const route = this.state.route;
+    if (route.kind === "thread" && route.sessionId === event.sessionId) {
+      return;
+    }
+    const title = event.kind === "approval" ? "Muse is waiting on you" : "Muse asked a question";
+    const detail = event.kind === "approval" ? `${event.thread} wants to run something.` : `${event.thread} is waiting for an answer.`;
+    this.toast("info", title, detail, { label: "Open thread", run: () => this.openThread(event.sessionId) });
   }
 
   /** Opens a thread only so the bypass can reach its approvals, and answers them once it is there. */

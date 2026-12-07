@@ -2258,6 +2258,57 @@ describe("MuseCodeIconController", () => {
     stop();
   });
 
+  it("chimes every edge and pops a jump toast when another thread asks", async () => {
+    const client = new FakeClient();
+    const { controller, stop } = await started(client, "#/");
+    const rang: string[] = [];
+    controller.attachChime((kind) => rang.push(kind));
+    const live = (patch: Record<string, unknown>) => ({
+      activeTurnId: null,
+      turnStartedAt: null,
+      pendingApprovals: 0,
+      pendingInputs: 0,
+      lastTerminal: null,
+      lastError: null,
+      ...patch,
+    });
+    // No settling: toasts are read synchronously, before the test platform's instant timers expire them.
+    const status = (patch: Record<string, unknown>) => {
+      client.handler?.({ type: "session-status", sessionId: "s1", live: live(patch) as never });
+    };
+    const titles = () => controller.store.get().toasts.map((t) => t.title);
+
+    status({ pendingInputs: 1 });
+    assert.deepEqual(rang, ["ask"]);
+    const popup = controller.store.get().toasts.at(-1);
+    assert.equal(popup?.title, "Muse asked a question");
+    assert.equal(popup?.action?.label, "Open thread");
+    popup?.action?.run();
+    assert.deepEqual(controller.store.get().route, { kind: "thread", sessionId: "s1" });
+
+    // The open thread still chimes, but needs no popup to where the user already is.
+    status({ pendingInputs: 0 });
+    status({ pendingInputs: 1 });
+    assert.deepEqual(rang, ["ask", "ask"]);
+    assert.deepEqual(titles(), ["Muse asked a question"]);
+
+    // Finished turns chime and stop there; failures ring lower.
+    status({ activeTurnId: "t1" });
+    status({ lastTerminal: "completed", lastError: null });
+    status({ activeTurnId: "t2" });
+    status({ lastTerminal: "failed", lastError: "boom" });
+    assert.deepEqual(rang, ["ask", "ask", "done", "failed"]);
+    assert.deepEqual(titles(), ["Muse asked a question"]);
+
+    // One switch silences chimes and popups together.
+    controller.setPrefs({ notifyAlerts: false });
+    status({ pendingInputs: 0 });
+    status({ pendingInputs: 1 });
+    assert.deepEqual(rang, ["ask", "ask", "done", "failed"]);
+    assert.deepEqual(titles(), ["Muse asked a question"]);
+    stop();
+  });
+
   it("marks a read-only thread and refuses to send into it", async () => {
     const client = new FakeClient();
     client.transcript = async () => load({ readOnly: true, readOnlyReason: "session is loaded by another host" });

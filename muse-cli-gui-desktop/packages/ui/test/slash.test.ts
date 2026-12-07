@@ -172,6 +172,16 @@ describe("skill routing", () => {
     assert.equal(routeSkill("go ahead", [folder("docker", "Build containers fast")]), null, "names nothing");
     assert.equal(routeSkill("yes do it", [folder("docker", "Build containers fast")]), null, "names nothing");
   });
+
+  it("matches names across case and punctuation, never inside words", () => {
+    const skills = [folder("docker compose", "Compose files"), folder("interview-me", "Ask me questions"), folder("out", "Outputs")];
+    assert.equal(routeSkill("DOCKER COMPOSE up", skills)?.id, "folder:docker compose");
+    assert.equal(routeSkill("undockering the ship", skills), null, "a name inside another word is not named");
+    assert.equal(routeSkill("go out now", skills), null, "a stopword-only name never routes");
+    assert.equal(routeSkill("interview me for the role", skills)?.id, "folder:interview-me");
+    assert.equal(routeSkill("the interview went well", skills), null, "one word of two is not the name");
+    assert.equal(routeSkill("fix the footer now", [folder("footer", "Footers"), folder("fix footer", "Footer fixes")])?.id, "folder:footer");
+  });
 });
 
 describe("saved Ultra effort", () => {
