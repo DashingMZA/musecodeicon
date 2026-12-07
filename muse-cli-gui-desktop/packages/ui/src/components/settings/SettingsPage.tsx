@@ -5,7 +5,7 @@ import { useApp, useController, useNow } from "../../app/context.js";
 import { useOverlayDragProps } from "../../app/frame.js";
 import { listVoices, onVoicesChanged, speakText, stopSpeech } from "../../app/speech.js";
 import type { VoiceLike } from "../../model/speech.js";
-import { modelDisplayName } from "../../model/format.js";
+import { modelDisplayName, modelHint } from "../../model/format.js";
 import type { MuseCodeIconController } from "../../model/controller.js";
 import { CODE_THEMES, ZOOM_MAX, ZOOM_MIN, type AccountLoginState, type CodeTheme, type GroupBy, type ThemePref } from "../../model/store.js";
 import type { AccountView, ApprovalMode, ReasoningEffort, RouterKind, RouterStatus } from "../../types.js";
@@ -753,7 +753,7 @@ export function SettingsPage() {
                   // The contributor variants share a display name, so without this the list offers the same
                   // word twice and there is no way to tell which button is which.
                   label: model.contributor ? `${modelDisplayName(model.modelId)} · Contributor` : modelDisplayName(model.modelId),
-                  hint: model.contributor ? "Contributor tier: prompts and outputs may be used for product improvement." : undefined,
+                  hint: modelHint(model),
                 }))}
                 onChange={(value) => void controller.setModel(value as string)}
               />
@@ -905,7 +905,7 @@ export function SettingsPage() {
                     ...models.map((model) => ({
                       value: model.modelId as string | null,
                       label: model.contributor ? `${modelDisplayName(model.modelId)} · Contributor` : modelDisplayName(model.modelId),
-                      hint: model.contributor ? "Contributor tier: prompts and outputs may be used for product improvement." : undefined,
+                      hint: modelHint(model),
                     })),
                   ]}
                   onChange={(value) => void controller.setTitleModel(value)}

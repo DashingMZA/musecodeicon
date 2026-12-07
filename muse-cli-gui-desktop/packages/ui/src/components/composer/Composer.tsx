@@ -23,7 +23,7 @@ import { stopSpeech } from "../../app/speech.js";
 import { dictationState, dictationSupported, startDictation, stopDictation, subscribeDictation } from "../../app/dictation.js";
 import { mergeTranscript } from "../../model/dictation.js";
 import { useSampled } from "../../app/sampled.js";
-import { basename, formatCountdown, formatDuration, formatSpeed, formatTokens, modelDisplayName } from "../../model/format.js";
+import { basename, formatCountdown, formatDuration, formatSpeed, formatTokens, modelDisplayName, modelHint } from "../../model/format.js";
 import { promptHistory } from "../../model/fold.js";
 import { TASK_MODES, type TaskMode } from "../../model/modes.js";
 import { isSshPath } from "../../model/paths.js";
@@ -1571,13 +1571,7 @@ function ModelPicker(props: { sessionId: string | null; side: PickerSide }) {
                   tone={seedTone(m.modelId)}
                   label={modelDisplayName(m.modelId)}
                   badge={m.contributor ? <ContributorBadge /> : null}
-                  description={
-                    m.contributor
-                      ? "Prompts and outputs may be used to improve Meta's products."
-                      : m.contextLimit
-                        ? `${formatTokens(m.contextLimit)} token context`
-                        : undefined
-                  }
+                  description={modelHint(m)}
                 />
               ))}
             </MenuRadioGroup>

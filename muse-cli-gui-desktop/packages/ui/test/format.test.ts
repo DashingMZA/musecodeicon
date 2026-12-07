@@ -1,6 +1,6 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
-import { parseModelList } from "../src/client.js";
+import { knownContextLimit, parseModelList } from "../src/client.js";
 import {
   alignLines,
   describeApproval,
@@ -21,6 +21,7 @@ import {
   lastLine,
   mergeDiffLines,
   modelDisplayName,
+  modelHint,
   plural,
   relativeTime,
   shortenPath,
@@ -340,7 +341,7 @@ describe("approvals and models", () => {
 
   it("parses the real model catalog and flags contributor tiers", () => {
     const models = parseModelList(modelList);
-    assert.equal(models.length, 7);
+    assert.equal(models.length, 11);
     const contributor = models.find((m) => m.modelId === "muse-spark-1.3-contributor");
     assert.equal(contributor?.contributor, true);
     assert.equal(contributor?.isDefault, true);
@@ -365,10 +366,67 @@ describe("approvals and models", () => {
         { modelId: "muse-wonder-1.0", displayLabel: "Muse Wonder", contextLimit: 1000 },
       ],
     });
-    assert.deepEqual(listed.map((m) => m.modelId), ["muse-wonder-1.0-contributor", "muse-wonder-full-1.0", "muse-spark-1.3", "muse-wonder-1.0"]);
+    assert.deepEqual(listed.map((m) => m.modelId), [
+      "muse-wonder-1.0-contributor",
+      "muse-wonder-full-1.0",
+      "muse-ember-1.0",
+      "sam-3.1",
+      "muse-voice-transcribe-1.0",
+      "muse-image-1.0",
+      "muse-spark-1.3",
+      "muse-wonder-1.0",
+    ]);
     assert.equal(listed.find((m) => m.modelId === "muse-wonder-1.0")?.displayLabel, "Muse Wonder");
     assert.deepEqual(parseModelList({ models: [{ modelId: "local-llama" }] }).map((m) => m.modelId), ["local-llama"]);
     assert.deepEqual(parseModelList({ models: [] }), []);
+  });
+
+  it("lists every Meta model, with a context window where one exists", () => {
+    const models = parseModelList(modelList);
+    for (const id of [
+      "muse-ember-1.0",
+      "muse-wonder-1.0",
+      "sam-3.1",
+      "muse-voice-transcribe-1.0",
+      "muse-image-1.0",
+      "muse-spark-1.3",
+      "muse-spark-1.3-contributor",
+      "muse-spark-1.2",
+      "muse-spark-1.2-contributor",
+    ]) {
+      assert.ok(models.some((m) => m.modelId === id), id);
+    }
+    // muse-spark-1.1 comes from the live catalog; the fixture only holds 1.2 and 1.3.
+    assert.equal(models.find((m) => m.modelId === "muse-ember-1.0")?.contextLimit, 1_048_576);
+    assert.equal(models.find((m) => m.modelId === "muse-wonder-full-1.0")?.contextLimit, 1_048_576);
+    assert.equal(models.find((m) => m.modelId === "sam-3.1")?.contextLimit, null);
+    assert.equal(models.find((m) => m.modelId === "muse-spark-1.3")?.contextLimit, 1007997, "a catalog limit wins");
+    assert.equal(knownContextLimit("muse-spark-1.1"), 1_048_576);
+    assert.equal(knownContextLimit("muse-spark-1.2-contributor"), 1_048_576);
+    assert.equal(knownContextLimit("sam-3.1"), null);
+    assert.equal(knownContextLimit("muse-voice-transcribe-1.0"), null);
+    assert.equal(knownContextLimit("muse-image-1.0"), null);
+    assert.equal(knownContextLimit("local-llama"), null);
+  });
+
+  it("hints what a model is, its context, and the contributor warning", () => {
+    assert.equal(
+      modelHint({ description: "Low-cost everyday model.", contextLimit: 1_048_576, contributor: false }),
+      "Low-cost everyday model. · 1M token context",
+    );
+    assert.equal(
+      modelHint({
+        description: "Your content, including inter-session messages, may be used for product improvement.",
+        contextLimit: 1_048_576,
+        contributor: true,
+      }),
+      "1M token context · Prompts and outputs may be used to improve Meta's products.",
+    );
+    assert.equal(
+      modelHint({ description: "Turns speech into text.", contextLimit: null, contributor: false }),
+      "Turns speech into text.",
+    );
+    assert.equal(modelHint({ description: null, contextLimit: null, contributor: false }), undefined);
   });
 });
 

@@ -431,7 +431,7 @@ export function parseModelList(value: unknown): ModelOption[] {
       description,
       isDefault: r["isDefault"] === true,
       isActive: r["isActive"] === true,
-      contextLimit: typeof r["contextLimit"] === "number" ? r["contextLimit"] : null,
+      contextLimit: typeof r["contextLimit"] === "number" ? r["contextLimit"] : knownContextLimit(modelId),
       outputLimit: typeof r["outputLimit"] === "number" ? r["outputLimit"] : null,
       // Muse's catalog carries no prices today, so the published table stands in when it lists none.
       cost: parseCost(r["cost"]) ?? listedPrice(modelId),
@@ -443,18 +443,39 @@ export function parseModelList(value: unknown): ModelOption[] {
 
 const CONTRIBUTOR_NOTE = "Your content, including inter-session messages, may be used for product improvement.";
 const FULL_NOTE = "Muse Code subscription: Power Usage and Maximum Usage plans.";
+const WONDER_NOTE = "Frontier reasoning model for complex agentic tasks.";
+const EMBER_NOTE = "Low-cost everyday model.";
+const SAM_NOTE = "Segments objects in images and video; answers boxes and masks.";
+const VOICE_NOTE = "Turns speech into text, live or from a recording.";
+const IMAGE_NOTE = "Generates and edits images from a text prompt.";
+
+/** Meta's published context window: Spark, Wonder and Ember all serve 1,048,576 tokens. */
+export const META_CONTEXT_LIMIT = 1_048_576;
+
+/**
+ * The context window for a Meta chat model id, or null when the id takes no chat context
+ * (SAM, Voice Transcribe and Image answer media, not tokens) or is not Meta's at all.
+ */
+export function knownContextLimit(modelId: string): number | null {
+  return /^muse-(spark|wonder|ember)/i.test(modelId) ? META_CONTEXT_LIMIT : null;
+}
 
 /**
  * Models Meta serves that Muse's catalog does not list yet. Muse Wonder (12 Oct 2026) answers on the Meta API and
  * runs through `muse serve` when a session picks it, but `model/list` on Muse 1.4.6 still returns only Spark rows.
  * The Wonder ids were checked against the live API. Muse Wonder Full's id is the one Meta's model page prints;
- * Muse itself refuses it on plans without it. A catalog row with the same id always wins, so these drop out
- * on their own once Muse lists them.
+ * Muse itself refuses it on plans without it. Ember, SAM, Voice Transcribe and Image are Meta's other served
+ * models; the last three answer media rather than chat, so they carry no context window. A catalog row with the
+ * same id always wins, so these drop out on their own once Muse lists them.
  */
 const UNLISTED_MODELS: { modelId: string; description: string | null }[] = [
-  { modelId: "muse-wonder-1.0", description: null },
+  { modelId: "muse-wonder-1.0", description: WONDER_NOTE },
   { modelId: "muse-wonder-1.0-contributor", description: CONTRIBUTOR_NOTE },
   { modelId: "muse-wonder-full-1.0", description: FULL_NOTE },
+  { modelId: "muse-ember-1.0", description: EMBER_NOTE },
+  { modelId: "sam-3.1", description: SAM_NOTE },
+  { modelId: "muse-voice-transcribe-1.0", description: VOICE_NOTE },
+  { modelId: "muse-image-1.0", description: IMAGE_NOTE },
 ];
 
 /** Put the unlisted Meta models first, but only when the catalog is Meta's own (it lists Muse Spark). */
@@ -469,7 +490,7 @@ function withUnlistedModels(options: ModelOption[]): ModelOption[] {
     description: m.description,
     isDefault: false,
     isActive: false,
-    contextLimit: null,
+    contextLimit: knownContextLimit(m.modelId),
     outputLimit: null,
     cost: listedPrice(m.modelId),
     contributor: /contributor/i.test(m.modelId),

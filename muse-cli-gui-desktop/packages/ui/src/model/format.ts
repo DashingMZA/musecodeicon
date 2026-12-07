@@ -898,3 +898,17 @@ export function modelDisplayName(modelId: string | null | undefined): string {
   }
   return modelId.replace(/-contributor$/i, "");
 }
+
+/**
+ * One line under a model in the pickers: what it is, its context window, and the contributor
+ * warning. A contributor row skips its own description because that text is the data-use note
+ * the warning already states.
+ */
+export function modelHint(model: { description: string | null; contextLimit: number | null; contributor: boolean }): string | undefined {
+  const parts = [
+    !model.contributor ? model.description : null,
+    typeof model.contextLimit === "number" ? `${formatTokens(model.contextLimit)} token context` : null,
+    model.contributor ? "Prompts and outputs may be used to improve Meta's products." : null,
+  ].filter((part): part is string => !!part);
+  return parts.length > 0 ? parts.join(" · ") : undefined;
+}
