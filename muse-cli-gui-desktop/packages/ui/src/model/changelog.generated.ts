@@ -9,6 +9,10 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: readonly ChangelogEntry[] = [
   {
+    "version": "3.5.4",
+    "body": "### New\n\n- **Threads open instantly.** Conversations are cached to disk as they load, so opening one paints immediately and syncs behind the render instead of awaiting a cold host, resume, and history pages. Boot warms your last project's host, idle hosts sleep after 15 minutes, and opening a thread shows a loading indicator while it works.\n- **/figma harness.** `/figma <link> [request]` attaches a Figma design, file, prototype or board to your turn with its title and author, no token needed."
+  },
+  {
     "version": "3.5.3",
     "body": "### New\n\n- **Chimes and popups.** A turn finishing or failing, or a thread asking for you, now plays a short sound even with the window focused, and a question outside the open thread pops a notice that jumps straight to it. One switch in Settings → Notifications turns both off.\n- **A standing Brainstorm follow-ups chip.** Every reply now ends with a brainstorm chip that asks the model for ranked follow-up ideas from the whole conversation without starting any; it never dims as sent. Chips are also better grounded: the model must base each one on your last message and its reply, naming the thread's files and decisions."
   },

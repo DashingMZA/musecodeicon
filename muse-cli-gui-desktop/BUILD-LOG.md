@@ -1400,7 +1400,18 @@ test coverage mapped per package, gaps closed with tests, one real bug fixed.
   board to the turn with its oEmbed title and author (no token needed); metadata failure
   degrades to a bare mention instead of failing the send. Server route validates the host so
   the fetch can only ever ask Figma itself.
+- **Cache-course corrections:** the sync route first re-read an already-consumed request body
+  (cursor always null — caught by its own test); snapshots re-anchor the tail like full loads
+  do, or catch-up has nowhere to page from.
 - **Unreleased.**
+
+## v3.5.4 — instant threads and the /figma harness
+
+- **Ships:** disk-cached transcripts that paint instantly and sync behind the render,
+  last-project host warmup, idle host sleep, thread loading indicators, and `/figma`.
+- **Version:** 3.5.4 in all six `package.json` manifests and `package-lock.json`, `Cargo.toml`, the
+  app's `Cargo.lock` line and `tauri.conf.json`; changelog entry added; desktop and root README
+  download links and roadmap moved on.
 
 ## Unofficial notice
 
