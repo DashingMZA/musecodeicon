@@ -2089,7 +2089,6 @@ export class MuseCodeIconServer {
           return true;
         }
         if (action === "sync") {
-          const body = await this.readBody(req);
           this.json(res, 200, await this.syncTranscript(sessionId, str(body["cursor"]) ?? null));
           return true;
         }
@@ -3950,6 +3949,9 @@ export class MuseCodeIconServer {
       this.store.dropTranscriptCache(sessionId);
       return null;
     }
+    // The full path anchors on every load; a snapshot must too, or a tail switched on since
+    // the snapshot was saved has nowhere to page from.
+    this.tail.anchor(sessionId, row.headCursor);
     return {
       session: this.summary(found.session, found.cwd),
       msp: null,
