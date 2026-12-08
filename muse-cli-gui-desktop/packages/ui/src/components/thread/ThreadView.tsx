@@ -49,12 +49,25 @@ export function ThreadView(props: { sessionId: string }) {
       <ThreadHeader session={session} thread={thread} running={running} />
       <div className="flex min-h-0 flex-1">
         <div className="@container flex min-w-0 flex-1 flex-col">
-          {thread ? <Transcript sessionId={props.sessionId} thread={thread} /> : <div className="min-h-0 flex-1" />}
+          {thread ? <Transcript sessionId={props.sessionId} thread={thread} /> : <LoadingConversation />}
           <Dock session={session} thread={thread} running={running} />
         </div>
         {filesOpen ? ssh ? <SshFilesNote /> : <FilesPanel sessionId={props.sessionId} cwd={session.cwd} /> : null}
       </div>
     </section>
+  );
+}
+
+/**
+ * What an opening thread shows while its transcript loads: the view used to sit blank for the
+ * whole load, which reads as broken on a cold host. A live region, so it is announced once.
+ */
+function LoadingConversation() {
+  return (
+    <div role="status" aria-label="Loading conversation" className="flex min-h-0 flex-1 flex-col items-center justify-center gap-2">
+      <Spinner size={20} className="text-accent-text" />
+      <p className="text-sm text-muted">Loading conversation…</p>
+    </div>
   );
 }
 

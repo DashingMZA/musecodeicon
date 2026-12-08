@@ -249,6 +249,13 @@ CREATE TABLE IF NOT EXISTS schedules (
   last_run TEXT,
   created_at TEXT NOT NULL
 );
+CREATE TABLE IF NOT EXISTS transcript_cache (
+  session_id TEXT PRIMARY KEY,
+  events TEXT NOT NULL,
+  head_cursor TEXT,
+  truncated INTEGER NOT NULL DEFAULT 0,
+  saved_at TEXT NOT NULL
+);
 CREATE INDEX IF NOT EXISTS idx_sessions_project ON sessions(project_id);
 CREATE INDEX IF NOT EXISTS idx_shell_runs_session ON shell_runs(session_id, at);
 CREATE INDEX IF NOT EXISTS idx_usage_at ON usage(at);
@@ -281,6 +288,18 @@ const MIGRATIONS: { table: string; column: string; ddl: string }[] = [
 ];
 
 type Row = Record<string, string | number | null>;
+
+/** Snapshots kept per thread; the LRU trim in writeTranscriptCache enforces the cap. */
+export const TRANSCRIPT_CACHE_LIMIT = 20;
+
+/** A thread's transcript snapshot: the events as saved, and the cursor to page forward from. */
+export interface CachedTranscript {
+  sessionId: string;
+  eventsJson: string;
+  headCursor: string | null;
+  truncated: boolean;
+  savedAt: string;
+}
 
 /** A file the user attached to a prompt. `kind` is "image" when Muse saw it, "file" when it went to the workspace. */
 export interface AttachmentRecord {
@@ -801,9 +820,49 @@ export class MuseCodeIconStore {
     this.db.prepare(`DELETE FROM shell_runs WHERE session_id = ?`).run(id);
     this.db.prepare(`DELETE FROM usage WHERE session_id = ?`).run(id);
     this.db.prepare(`DELETE FROM schedules WHERE session_id = ?`).run(id);
+    this.db.prepare(`DELETE FROM transcript_cache WHERE session_id = ?`).run(id);
     this.db.prepare(`DELETE FROM sessions WHERE id = ?`).run(id);
     this.db.prepare(`INSERT OR IGNORE INTO deleted_sessions (id, deleted_at) VALUES (?, ?)`).run(id, nowIso());
     return true;
+  }
+
+  /** The cached transcript snapshot for instant thread opens, if one was saved. */
+  readTranscriptCache(sessionId: string): CachedTranscript | null {
+    const row = this.db.prepare(`SELECT session_id, events, head_cursor, truncated, saved_at FROM transcript_cache WHERE session_id = ?`).get(sessionId) as
+      | Row
+      | undefined;
+    if (!row) {
+      return null;
+    }
+    return {
+      sessionId: String(row["session_id"]),
+      eventsJson: String(row["events"]),
+      headCursor: row["head_cursor"] === null ? null : String(row["head_cursor"]),
+      truncated: Number(row["truncated"]) === 1,
+      savedAt: String(row["saved_at"]),
+    };
+  }
+
+  /** Saves a snapshot, trimming the stalest rows past the cap. */
+  writeTranscriptCache(sessionId: string, eventsJson: string, headCursor: string | null, truncated: boolean): void {
+    this.db
+      .prepare(
+        `INSERT INTO transcript_cache (session_id, events, head_cursor, truncated, saved_at) VALUES (?, ?, ?, ?, ?)
+         ON CONFLICT(session_id) DO UPDATE SET events = excluded.events, head_cursor = excluded.head_cursor,
+         truncated = excluded.truncated, saved_at = excluded.saved_at`,
+      )
+      .run(sessionId, eventsJson, headCursor, truncated ? 1 : 0, nowIso());
+    this.db
+      .prepare(
+        `DELETE FROM transcript_cache WHERE session_id NOT IN
+         (SELECT session_id FROM transcript_cache ORDER BY saved_at DESC, rowid DESC LIMIT ?)`,
+      )
+      .run(TRANSCRIPT_CACHE_LIMIT);
+  }
+
+  /** Drops a snapshot: history rewrites make it a lie, so the next open loads fresh. */
+  dropTranscriptCache(sessionId: string): void {
+    this.db.prepare(`DELETE FROM transcript_cache WHERE session_id = ?`).run(sessionId);
   }
 
   /** Every scheduled agent run, oldest first. */

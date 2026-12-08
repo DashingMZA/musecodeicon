@@ -64,6 +64,7 @@ describe("slash commands", () => {
     const commands = slashCommands(SKILLS, { inThread: true });
     const resolve = (text: string) => resolveSlash(parseSlash(text)!, commands, SKILLS);
     assert.deepEqual(resolve("/effort high"), { kind: "action", command: commands.find((c) => c.name === "effort"), args: "high" });
+    assert.equal(resolve("/figma https://www.figma.com/design/a/b do it").kind, "action");
     assert.equal(resolve("/plan tidy").kind, "skill");
     const byId = resolve("/skill bundled:compact shrink it");
     assert.ok(byId.kind === "skill" && byId.skill.name === "compact" && byId.args === "shrink it", "a shadowed skill stays reachable");

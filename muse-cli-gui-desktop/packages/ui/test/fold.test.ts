@@ -13,6 +13,7 @@ import {
   requirementIndex,
   updateEcho,
   lastPrompt,
+  mergeSyncState,
   promptHistory,
   uniquePrompts,
 } from "../src/model/fold.js";
@@ -232,6 +233,16 @@ describe("thread fold against a real muse transcript", () => {
     assert.deepEqual(load([]).reviewing, { a3: true });
     assert.deepEqual(load([request]).reviewing, {});
     assert.ok(load([request]).approvals["a3"]);
+  });
+
+  it("merges a sync into a painted fold like a load does", () => {
+    const request = { approvalId: "a9", sessionId: "s", availableChoices: [], currentRequirementId: null, subject: { kind: "shell", command: "ls" } };
+    const merged = mergeSyncState(emptyFold(), { approvals: [request] as never[], userInputs: [] }, "t7");
+    assert.ok(merged.approvals["a9"]);
+    assert.equal(merged.activeTurnId, "t7");
+    const cleared = mergeSyncState(merged, { approvals: [], userInputs: [] }, null);
+    assert.deepEqual(cleared.approvals, {});
+    assert.equal(cleared.activeTurnId, null);
   });
 
   it("records failures, retries and cancellations per turn", () => {

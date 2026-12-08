@@ -19,6 +19,7 @@ import type {
   SkillEntry,
   SubagentAction,
   TaskAction,
+  TranscriptLoad,
   UserInputAnswer,
   UserInputRequest,
   ViewEvent,
@@ -31,6 +32,7 @@ import { fileKey, fileTarget, type LineRange } from "./files.js";
 import { goalPrompt } from "./goal.js";
 import { buildMentionContext, extractBarePaths, extractMentions, splitMentionRef } from "./mentions.js";
 import { isSshPath } from "./paths.js";
+import { figmaMention, parseFigmaUrl } from "./figma.js";
 import {
   INIT_PROMPT,
   findModel,
@@ -50,6 +52,7 @@ import {
   emptyFold,
   foldFromLoad,
   inheritedTurns,
+  mergeSyncState,
   removeEcho,
   requirementIndex,
   sideStart,
@@ -531,6 +534,7 @@ export class MuseCodeIconController {
       this.update((s) => ({ ...s, boot: "ready" }));
       this.applyRoute(hashToRoute(this.platform.readHash()), false);
       void this.discoverAll(true);
+      void this.warmLastProject();
       void this.loadModels();
       void this.loadProviders();
       void this.loadTitleSettings();
@@ -548,6 +552,24 @@ export class MuseCodeIconController {
 
   retryBoot(): void {
     void this.boot(true);
+  }
+
+  /**
+   * Starts the last project's host in the background while the user reads the sidebar. A cold
+   * host is the slow part of every first touch — opening a thread, sending, starting a new one —
+   * so warming the one project the next action almost surely targets makes it feel instant.
+   * Only that one: pinned projects stay cold until opened.
+   */
+  private async warmLastProject(): Promise<void> {
+    const cwd = this.state.prefs.lastProject;
+    if (!cwd) {
+      return;
+    }
+    try {
+      await this.client.discover(cwd);
+    } catch {
+      // Cold is the status quo ante; a failed warmup must never surface.
+    }
   }
 
   /** Probes the environment again without a full reload, for when the person signs in to Muse after MuseCodeIcon opened. */
@@ -999,38 +1021,13 @@ export class MuseCodeIconController {
     this.setThread(sessionId, { ...(existing ?? blankThread()), load: "loading", error: null });
     try {
       const load = await this.client.loadTranscript(sessionId);
+      if (load.cached) {
+        await this.convergeCachedThread(sessionId, load);
+        return;
+      }
       const buffered = this.loading.get(sessionId) ?? [];
       this.loading.delete(sessionId);
-      // Its echoes as they stand now: a send acknowledged, failed or started while history was on its way has
-      // changed them, and carrying the ones from before would show a prompt twice, with nothing left to clear it (#55).
-      const current = this.state.threads[sessionId]?.fold ?? existing?.fold ?? null;
-      const fold = applyEvents(foldFromLoad(load, current), buffered);
-      this.appliedAt.set(sessionId, this.platform.now());
-      // As it stands now, not as it stood before the load: word that the turn is running can
-      // arrive while history is on its way, and the notice it took down stays down.
-      const wasStalled = this.state.threads[sessionId]?.stalled ?? false;
-      this.update((s) => ({
-        ...s,
-        threads: {
-          ...s.threads,
-          [sessionId]: {
-            load: "ready",
-            error: null,
-            readOnly: load.readOnly,
-            readOnlyReason: load.readOnlyReason,
-            truncated: load.truncated,
-            fold,
-            attachments: (load.attachments ?? []).map((file) => this.stamp(file)),
-            shellRuns: load.shellRuns ?? [],
-            // History moved the turn on, so the notice goes; a turn still running keeps it.
-            stalled: wasStalled && fold.activeTurnId !== null,
-          },
-        },
-        sessions: load.session ? { ...s.sessions, [sessionId]: load.session } : s.sessions,
-      }));
-      // Whatever was already waiting when the thread opened counts too, not only what arrives next.
-      this.autoAllow([sessionId]);
-      this.convergeThread(sessionId);
+      this.commitThread(sessionId, load, buffered, existing?.fold ?? null);
     } catch (error) {
       this.loading.delete(sessionId);
       this.setThread(sessionId, {
@@ -1038,6 +1035,66 @@ export class MuseCodeIconController {
         load: "error",
         error: errorMessage(error),
       });
+    }
+  }
+
+  /**
+   * Paints a loaded thread: the fold from its events plus anything that streamed in meanwhile.
+   * Shared by fresh loads and by syncs that reset to one.
+   */
+  private commitThread(sessionId: string, load: TranscriptLoad, buffered: ViewEvent[], previous: ThreadFold | null): void {
+    // Its echoes as they stand now: a send acknowledged, failed or started while history was on its way has
+    // changed them, and carrying the ones from before would show a prompt twice, with nothing left to clear it (#55).
+    const current = this.state.threads[sessionId]?.fold ?? previous;
+    const fold = applyEvents(foldFromLoad(load, current), buffered);
+    this.appliedAt.set(sessionId, this.platform.now());
+    // As it stands now, not as it stood before the load: word that the turn is running can
+    // arrive while history is on its way, and the notice it took down stays down.
+    const wasStalled = this.state.threads[sessionId]?.stalled ?? false;
+    this.update((s) => ({
+      ...s,
+      threads: {
+        ...s.threads,
+        [sessionId]: {
+          load: "ready",
+          error: null,
+          readOnly: load.readOnly,
+          readOnlyReason: load.readOnlyReason,
+          truncated: load.truncated,
+          fold,
+          attachments: (load.attachments ?? []).map((file) => this.stamp(file)),
+          shellRuns: load.shellRuns ?? [],
+          // History moved the turn on, so the notice goes; a turn still running keeps it.
+          stalled: wasStalled && fold.activeTurnId !== null,
+        },
+      },
+      sessions: load.session ? { ...s.sessions, [sessionId]: load.session } : s.sessions,
+    }));
+    // Whatever was already waiting when the thread opened counts too, not only what arrives next.
+    this.autoAllow([sessionId]);
+    this.convergeThread(sessionId);
+  }
+
+  /**
+   * Paints a cached snapshot at once, then converges it behind the render: up to date merges
+   * the live requests, anything else replaces the fold with a fresh load. The buffer stays open
+   * across the sync so nothing streaming in meanwhile is lost; a failed sync leaves the
+   * snapshot standing, and the live feed converges it anyway.
+   */
+  private async convergeCachedThread(sessionId: string, load: TranscriptLoad): Promise<void> {
+    this.commitThread(sessionId, load, [], null);
+    try {
+      const sync = await this.client.syncTranscript(sessionId, load.headCursor ?? null);
+      const buffered = this.loading.get(sessionId) ?? [];
+      if (sync.status === "reset") {
+        this.commitThread(sessionId, sync.load, buffered, null);
+      } else {
+        this.patchFold(sessionId, (fold) => applyEvents(mergeSyncState(fold, sync.pending, sync.activeTurnId), buffered));
+        this.autoAllow([sessionId]);
+        this.convergeThread(sessionId);
+      }
+    } finally {
+      this.loading.delete(sessionId);
     }
   }
 
@@ -3970,6 +4027,23 @@ export class MuseCodeIconController {
         return true;
       case "init":
         return this.deliver(INIT_PROMPT, { ...options, displayText: typed });
+      case "figma": {
+        const first = args.split(/\s+/)[0] ?? "";
+        const link = parseFigmaUrl(first);
+        if (!link) {
+          this.toast("info", "Add the Figma link after /figma", "For example: /figma https://www.figma.com/design/…/name match the hero to it");
+          return false;
+        }
+        let meta = { title: null as string | null, author: null as string | null, url: link.url };
+        try {
+          meta = await this.client.figmaMeta(link.url);
+        } catch {
+          // Bare link still goes: metadata is enrichment, not the message.
+        }
+        const request = args.slice(first.length).trim();
+        const prompt = request ? `${figmaMention(link, meta)}\n\n${request}` : figmaMention(link, meta);
+        return this.deliver(prompt, { ...options, displayText: typed });
+      }
       case "goal": {
         if (!args) {
           this.toast("info", "Add the goal after /goal", "For example: /goal get the test suite passing");

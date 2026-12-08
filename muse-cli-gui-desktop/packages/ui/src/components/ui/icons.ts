@@ -53,6 +53,7 @@ export { FilePlusIcon } from "@phosphor-icons/react/dist/csr/FilePlus";
 export { FileTextIcon } from "@phosphor-icons/react/dist/csr/FileText";
 export { FileTxtIcon } from "@phosphor-icons/react/dist/csr/FileTxt";
 export { FileVideoIcon } from "@phosphor-icons/react/dist/csr/FileVideo";
+export { FigmaLogoIcon } from "@phosphor-icons/react/dist/csr/FigmaLogo";
 export { FlowArrowIcon } from "@phosphor-icons/react/dist/csr/FlowArrow";
 export { FolderIcon } from "@phosphor-icons/react/dist/csr/Folder";
 export { FolderOpenIcon } from "@phosphor-icons/react/dist/csr/FolderOpen";

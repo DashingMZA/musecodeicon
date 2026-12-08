@@ -11,3 +11,4 @@ export type { WindowFrame } from "./app/frame.js";
 export { catchOutsideLinks, externalHref } from "./app/links.js";
 export * from "./model/updates.js";
 export * from "./model/notify.js";
+export { figmaMention, parseFigmaUrl, type FigmaLink } from "./model/figma.js";

@@ -256,6 +256,8 @@ export interface ServerOptions {
   loginSpawn?: LoginSpawn;
   /** Runs Meta's official Muse installer for first-run setup; a long-timeout process runner by default. */
   installExec?: ExecFn;
+  /** Fetches public metadata (Figma oEmbed); the global fetch by default, stubbed in tests. */
+  fetchImpl?: typeof fetch;
 }
 
 interface ManagedHost {
@@ -266,6 +268,8 @@ interface ManagedHost {
   manager: SessionManager;
   serverVersion: string | null;
   startedAt: string;
+  /** Last request served or notification received; idle eviction measures from here. */
+  lastUsedAt: number;
 }
 
 /** A session's goal block, kept so the sidebar can show goals in threads the UI has not opened. */
@@ -335,6 +339,12 @@ const DISCOVER_LIMIT = 500;
 const DISCOVER_PAGE_SIZE = 200;
 /** Rows read in all, subagent rows included, so a host with a huge history cannot stall a refresh. */
 const DISCOVER_SCAN_LIMIT = 3000;
+/**
+ * How long a host sits unused before it is put to sleep: fifteen minutes with no request and no
+ * activity on any of its sessions. Pinned projects the user is not touching stop costing a live
+ * `muse serve` each; the next touch starts one again on demand.
+ */
+const HOST_IDLE_EVICT_MS = 15 * 60 * 1000;
 
 /** A subagent's own session belongs to the thread that spawned it, not to the list. */
 function isSubagentRow(item: unknown): boolean {
@@ -380,6 +390,15 @@ function str(value: unknown): string | null {
 
 function num(value: unknown): number | undefined {
   return typeof value === "number" && Number.isFinite(value) ? value : undefined;
+}
+
+/**
+ * A Figma design, file, prototype or board link. Mirrors the UI's parseFigmaUrl (no shared
+ * package between them): the host is pinned so the metadata fetch below can only ever ask
+ * Figma itself, never a URL-shaped SSRF.
+ */
+function isFigmaUrl(raw: string): boolean {
+  return /^https?:\/\/(?:www\.)?figma\.com\/(design|file|proto|board)\/[A-Za-z0-9]+/.test(raw.trim());
 }
 
 function firstString(record: Record<string, unknown>, keys: string[]): string | null {
@@ -976,6 +995,7 @@ export class MuseCodeIconServer {
   private readonly live = new Map<string, LiveState>();
   private readonly sessionHosts = new Map<string, string>();
   private readonly opener: Opener;
+  private readonly fetchImpl: typeof fetch;
   private readonly titleQueue: string[] = [];
   private titleWorker: Promise<void> | null = null;
   /** Echo-titled sessions still owed one LLM title attempt; user-named and Muse-named threads never land here. */
@@ -1038,6 +1058,7 @@ export class MuseCodeIconServer {
       | "aonia"
       | "loginSpawn"
       | "tailTiming"
+      | "fetchImpl"
     >
   > &
     Pick<ServerOptions, "staticDir" | "token" | "findNativeMuse"> & {
@@ -1077,6 +1098,7 @@ export class MuseCodeIconServer {
       installExec: options.installExec ?? defaultInstallExec,
     };
     this.opener = options.opener ?? defaultOpener(this.options.platform);
+    this.fetchImpl = options.fetchImpl ?? fetch;
     this.tail = new ViewTail(
       {
         page: (sessionId, cursor) => this.pageForward(sessionId, cursor),
@@ -1784,6 +1806,15 @@ export class MuseCodeIconServer {
       this.json(res, 200, { id, body });
       return true;
     }
+    if (method === "POST" && path === "/api/figma/meta") {
+      const body = await this.readBody(req);
+      const url = str(body["url"])?.trim() ?? "";
+      if (!isFigmaUrl(url)) {
+        throw new HttpError(400, "That is not a Figma design, file, prototype or board link.");
+      }
+      this.json(res, 200, await this.figmaMeta(url));
+      return true;
+    }
     if (method === "GET" && path === "/api/mcp") {
       this.json(res, 200, { servers: await this.listMcp() });
       return true;
@@ -2006,7 +2037,7 @@ export class MuseCodeIconServer {
       return true;
     }
 
-    const sessionMatch = path.match(/^\/api\/sessions\/([^/]+)(?:\/(resume|model|approval-mode|compact|shell|fork|side|effort|goal|subagent|tasks|workflow))?$/);
+    const sessionMatch = path.match(/^\/api\/sessions\/([^/]+)(?:\/(resume|model|approval-mode|compact|shell|fork|side|effort|goal|subagent|tasks|workflow|sync))?$/);
     if (sessionMatch) {
       const sessionId = decodeURIComponent(sessionMatch[1] as string);
       const action = sessionMatch[2];
@@ -2055,6 +2086,11 @@ export class MuseCodeIconServer {
         const body = await this.readBody(req);
         if (action === "resume") {
           this.json(res, 200, await this.loadTranscript(sessionId));
+          return true;
+        }
+        if (action === "sync") {
+          const body = await this.readBody(req);
+          this.json(res, 200, await this.syncTranscript(sessionId, str(body["cursor"]) ?? null));
           return true;
         }
         const manager = await this.managerForSession(sessionId);
@@ -3286,6 +3322,28 @@ export class MuseCodeIconServer {
   }
 
   /** A listed skill's instructions, read where Muse keeps them. The path comes from Muse, never from the request. */
+  /**
+   * A Figma design's public title and author via oEmbed, which needs no token. Best effort:
+   * anything unexpected — network, shape, timeout — degrades to a bare link rather than
+   * failing the /figma turn, since metadata is enrichment, not the message.
+   */
+  private async figmaMeta(url: string): Promise<{ title: string | null; author: string | null; url: string }> {
+    const fallback = { title: null, author: null, url };
+    try {
+      const res = await this.fetchImpl(`https://www.figma.com/api/oembed?url=${encodeURIComponent(url)}`, {
+        signal: AbortSignal.timeout(5000),
+        headers: { accept: "application/json" },
+      });
+      if (!res.ok) {
+        return fallback;
+      }
+      const data = asRecord(await res.json().catch(() => null));
+      return { title: str(data?.["title"]) ?? null, author: str(data?.["author_name"]) ?? null, url };
+    } catch {
+      return fallback;
+    }
+  }
+
   private async skillBody(cwd: string, id: string): Promise<string> {
     let path = (await this.listCliSkills(cwd)).paths.get(id) ?? null;
     if (!path) {
@@ -3872,10 +3930,84 @@ export class MuseCodeIconServer {
     return withoutProvisionalEnding(events, [fresh?.activeTurnId], null);
   }
 
-  private async loadTranscript(sessionId: string): Promise<Record<string, unknown>> {
+  /**
+   * A thread's snapshot from disk, if one was saved: the whole response shape without touching
+   * a host, so an open paints instantly. Freshness, pending requests and live state arrive via
+   * the sync that always follows; a corrupt row is dropped and loads fresh.
+   */
+  private cachedTranscript(sessionId: string, found: { session: SessionRecord; cwd: string } | null): Record<string, unknown> | null {
+    const row = this.store.readTranscriptCache(sessionId);
+    if (!row || !found) {
+      return null;
+    }
+    let events: unknown;
+    try {
+      events = JSON.parse(row.eventsJson);
+    } catch {
+      events = null;
+    }
+    if (!Array.isArray(events)) {
+      this.store.dropTranscriptCache(sessionId);
+      return null;
+    }
+    return {
+      session: this.summary(found.session, found.cwd),
+      msp: null,
+      events,
+      truncated: row.truncated,
+      attachments: this.store.listAttachments(sessionId).map((record) => this.attachmentView(record)),
+      shellRuns: this.store.listShellRuns(sessionId),
+      pending: { approvals: [], userInputs: [] },
+      readOnly: false,
+      readOnlyReason: null,
+      cached: true,
+      headCursor: row.headCursor,
+    };
+  }
+
+  /**
+   * What changed since a snapshot: one cheap leaseless read plus the pending lists. Same head
+   * and a session this server already holds means nothing moved; anything else — a newer head,
+   * a dead cursor, a session never touched this run — takes the full load, which also re-saves
+   * the snapshot and settles read-only properly.
+   */
+  private async syncTranscript(sessionId: string, cursor: string | null): Promise<Record<string, unknown>> {
+    const row = this.store.readTranscriptCache(sessionId);
+    if (!row || row.headCursor !== cursor) {
+      return { status: "reset", load: await this.loadTranscript(sessionId, { force: true }) };
+    }
+    const manager = await this.managerForSession(sessionId);
+    const [record, pending] = await Promise.all([
+      this.readRecord(manager, sessionId).catch(() => undefined),
+      manager.listPending(sessionId).catch(() => ({ approvals: [], userInputs: [] })),
+    ]);
+    if (!record || record.head !== cursor || !this.sessionHosts.has(sessionId)) {
+      return { status: "reset", load: await this.loadTranscript(sessionId, { force: true }) };
+    }
+    const live = this.liveFor(sessionId);
+    if (record.activeTurnId !== live.activeTurnId) {
+      live.activeTurnId = record.activeTurnId;
+      live.turnStartedAt = record.activeTurnId ? (live.turnStartedAt ?? nowIso()) : null;
+    }
+    const approvals = pending.approvals.map((a) => stripSource(asRecord(a) ?? {}));
+    const userInputs = pending.userInputs.map((u) => stripSource(asRecord(u) ?? {}));
+    live.pendingApprovals = new Set(approvals.map((a) => str(a["approvalId"])).filter((id): id is string => id !== null));
+    live.pendingInputs = new Set(userInputs.map((u) => str(u["userInputId"])).filter((id): id is string => id !== null));
+    this.tail.anchor(sessionId, cursor);
+    this.emitStatus(sessionId);
+    return { status: "upToDate", activeTurnId: record.activeTurnId, pending: { approvals, userInputs } };
+  }
+
+  private async loadTranscript(sessionId: string, opts: { force?: boolean } = {}): Promise<Record<string, unknown>> {
+    const found = this.store.findSession(sessionId);
+    if (!opts.force) {
+      const cached = this.cachedTranscript(sessionId, found);
+      if (cached) {
+        return cached;
+      }
+    }
     // A goal change can land while this load is in flight; history must not then write the older goal back.
     const goalSeqAtStart = this.liveFor(sessionId).goalSeq;
-    const found = this.store.findSession(sessionId);
     const host = await this.hostFor(found?.cwd ?? "", found?.session.accountId ?? null);
     const manager = host.manager;
     let readOnly = false;
@@ -3899,6 +4031,8 @@ export class MuseCodeIconServer {
 
     let events: { method: string; params: Record<string, unknown> }[] = [];
     let truncated = false;
+    // Independent of the pages below, so it flies alongside them instead of after.
+    const pendingP = manager.listPending(sessionId).catch(() => ({ approvals: [], userInputs: [] }));
     try {
       const paged = await this.pageTranscript(manager, sessionId);
       events = await this.settled(manager, sessionId, paged.events, resumedAs);
@@ -3925,7 +4059,7 @@ export class MuseCodeIconServer {
       events = eventsFromHistory(payload);
     }
 
-    const pending = await manager.listPending(sessionId).catch(() => ({ approvals: [], userInputs: [] }));
+    const pending = await pendingP;
     const approvals = pending.approvals.map((a) => stripSource(asRecord(a) ?? {}));
     const userInputs = pending.userInputs.map((u) => stripSource(asRecord(u) ?? {}));
 
@@ -3956,6 +4090,15 @@ export class MuseCodeIconServer {
     }
     this.emitStatus(sessionId);
 
+    if (!readOnly) {
+      // Snapshot for instant opens. Read-only threads stay uncached: another host holds the
+      // lease, so a snapshot would serve stale writes as current until a sync says otherwise.
+      try {
+        this.store.writeTranscriptCache(sessionId, JSON.stringify(events), newestCursor(events), truncated);
+      } catch {
+        // A cache write never fails a load.
+      }
+    }
     if (found) {
       this.store.recordSession({
         id: sessionId,
@@ -4287,8 +4430,10 @@ export class MuseCodeIconServer {
     // cannot deadlock against the restart awaiting them.
     await this.restartChain;
     const key = this.hostKey(cwd, accountId);
+    this.evictIdleHosts(key);
     const existing = this.hosts.get(key);
     if (existing) {
+      existing.lastUsedAt = Date.now();
       return existing;
     }
     const pending = this.starting.get(key);
@@ -4304,6 +4449,44 @@ export class MuseCodeIconServer {
       return await startup;
     } finally {
       this.starting.delete(key);
+    }
+  }
+
+  /**
+   * Puts idle hosts to sleep, opportunistically on every acquisition: no timers, nothing to clean
+   * up on shutdown. Only hosts other than the one being acquired, past the idle budget, with no
+   * starting handshake and no busy session. Evicted sessions simply go cold — the next touch
+   * re-resolves them from the store and starts a fresh host — and the close runs detached so it
+   * can never slow the request that triggered it.
+   */
+  private evictIdleHosts(exceptKey: string): void {
+    const now = Date.now();
+    for (const [key, host] of this.hosts) {
+      if (key === exceptKey || this.starting.has(key)) {
+        continue;
+      }
+      if (now - host.lastUsedAt < HOST_IDLE_EVICT_MS) {
+        continue;
+      }
+      let busy = false;
+      for (const [sessionId, routed] of this.sessionHosts) {
+        if (routed === key && this.isBusy(sessionId)) {
+          busy = true;
+          break;
+        }
+      }
+      if (busy) {
+        continue;
+      }
+      this.hosts.delete(key);
+      for (const [sessionId, routed] of this.sessionHosts) {
+        if (routed === key) {
+          this.sessionHosts.delete(sessionId);
+        }
+      }
+      host.handle
+        .close()
+        .catch((error) => this.log(`idle host ${key} did not close cleanly: ${error instanceof Error ? error.message : String(error)}`));
     }
   }
 
@@ -4349,6 +4532,7 @@ export class MuseCodeIconServer {
       manager,
       serverVersion: serverInfo ? str(serverInfo["version"]) : null,
       startedAt: nowIso(),
+      lastUsedAt: Date.now(),
     };
     handle.onExit?.((exit) => this.hostExited(managed, exit));
     this.hosts.set(key, managed);
@@ -4600,6 +4784,10 @@ export class MuseCodeIconServer {
    */
   private forward(hostKey: string, notification: { method: string; params?: unknown; emittedAtMs?: number }): void {
     try {
+      const seen = this.hosts.get(hostKey);
+      if (seen) {
+        seen.lastUsedAt = Date.now();
+      }
       const params = asRecord(notification.params) ?? {};
       if (notification.method === "usage/changed") {
         const usage = parseSubscriptionUsage(params);

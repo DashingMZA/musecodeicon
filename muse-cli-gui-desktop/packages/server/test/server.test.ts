@@ -3763,3 +3763,172 @@ describe("routes the suite did not reach until the audit", () => {
     assert.match(remote.json.error as string, /SSH/);
   });
 });
+
+describe("idle host eviction", () => {
+  async function twoProjects() {
+    const { mkdtemp } = await import("node:fs/promises");
+    const { tmpdir } = await import("node:os");
+    const { join } = await import("node:path");
+    const rootA = await mkdtemp(join(tmpdir(), "musecodeicon-idle-a-"));
+    const rootB = await mkdtemp(join(tmpdir(), "musecodeicon-idle-b-"));
+    const connection = new FakeConnection();
+    connection.replies.set("session/start", (params: Record<string, unknown>) => ({
+      session: { sessionId: params["workspaceRoot"] === rootA ? "sA" : "sB" },
+    }));
+    connection.replies.set("model/list", { models: [] });
+    const closed: string[] = [];
+    const spawned: string[] = [];
+    const { server, base } = await start(connection, {
+      hostFactory: (target) => {
+        spawned.push(target.cwd);
+        const handle = fakeFactory(connection)(target);
+        const close = handle.close;
+        return { ...handle, close: async () => (closed.push(target.cwd), close()) };
+      },
+    });
+    const addA = await send(base, "/api/projects", { cwd: rootA });
+    const addB = await send(base, "/api/projects", { cwd: rootB });
+    const cwdA = addA.json.project.cwd as string;
+    const cwdB = addB.json.project.cwd as string;
+    const sA = (await send(base, "/api/sessions", { cwd: cwdA })).json.session.sessionId as string;
+    const inner = server as unknown as {
+      hosts: Map<string, { lastUsedAt: number }>;
+      live: Map<string, { activeTurnId: string | null }>;
+    };
+    return { server, base, connection, closed, spawned, cwdA, cwdB, sA, inner };
+  }
+
+  it("puts a host to sleep after fifteen idle minutes and starts it again on demand", async () => {
+    const t = await twoProjects();
+    // Adding each project discovers it, which starts its host.
+    assert.equal(t.spawned.length, 2);
+    for (const host of t.inner.hosts.values()) {
+      host.lastUsedAt = 0;
+    }
+    const sB = (await send(t.base, "/api/sessions", { cwd: t.cwdB })).json.session.sessionId as string;
+    assert.equal(sB, "sB");
+    assert.deepEqual(t.closed, [t.cwdA]);
+    assert.equal(t.spawned.length, 2);
+    // The evicted session went cold, not away: touching it starts its host again.
+    await get(t.base, `/api/models?sessionId=${t.sA}`);
+    assert.equal(t.spawned.length, 3);
+    assert.deepEqual(t.closed, [t.cwdA]);
+  });
+
+  it("never evicts a host with a running turn, however idle", async () => {
+    const t = await twoProjects();
+    const live = t.inner.live.get(t.sA);
+    assert.ok(live, "a started session is tracked");
+    live.activeTurnId = "t1";
+    for (const host of t.inner.hosts.values()) {
+      host.lastUsedAt = 0;
+    }
+    await send(t.base, "/api/sessions", { cwd: t.cwdB });
+    assert.deepEqual(t.closed, []);
+  });
+});
+
+describe("transcript cache", () => {
+  async function loaded() {
+    const { mkdtemp } = await import("node:fs/promises");
+    const { tmpdir } = await import("node:os");
+    const { join } = await import("node:path");
+    const root = await mkdtemp(join(tmpdir(), "musecodeicon-cache-"));
+    const connection = new FakeConnection();
+    const session = quietSession(connection);
+    session.event("item/completed", { item: { itemId: "i1", kind: "userMessage", revision: 1, status: "completed", text: "hi" } });
+    const spawned: string[] = [];
+    const started = await start(connection, {
+      hostFactory: (target) => {
+        spawned.push(target.cwd);
+        return fakeFactory(connection)(target);
+      },
+    });
+    const cwd = (await send(started.base, "/api/projects", { cwd: root })).json.project.cwd as string;
+    await send(started.base, "/api/sessions", { cwd });
+    return { ...started, connection, session, spawned };
+  }
+
+  it("serves a snapshot without touching a host", async () => {
+    const t = await loaded();
+    const full = await send(t.base, "/api/sessions/s1/resume", {});
+    assert.equal(full.json.cached ?? false, false);
+    assert.equal(full.json.events.length, 1);
+    // A restart with the database intact: live hosts gone, snapshots kept.
+    const inner = t.server as unknown as { hosts: Map<string, unknown>; sessionHosts: Map<string, string> };
+    inner.hosts.clear();
+    inner.sessionHosts.clear();
+    const callsBefore = t.connection.calls.length;
+    const spawnsBefore = t.spawned.length;
+    const snap = await send(t.base, "/api/sessions/s1/resume", {});
+    assert.equal(snap.json.cached, true);
+    assert.equal(snap.json.events.length, 1);
+    assert.equal(snap.json.headCursor, "v:s1:1");
+    assert.equal(t.connection.calls.length, callsBefore, "no host traffic for a snapshot");
+    assert.equal(t.spawned.length, spawnsBefore, "no respawn for a snapshot");
+  });
+
+  it("syncs cheap when nothing moved, and resets with a full load when it did", async () => {
+    const t = await loaded();
+    await send(t.base, "/api/sessions/s1/resume", {});
+    const resumes = () => t.connection.calls.filter((c) => c.method === "session/resume").length;
+    assert.equal(resumes(), 1);
+    const same = await send(t.base, "/api/sessions/s1/sync", { cursor: "v:s1:1" });
+    assert.equal(same.json.status, "upToDate");
+    assert.equal(resumes(), 1, "no resume for an unchanged view");
+    t.session.event("item/completed", { item: { itemId: "i2", kind: "agentMessage", revision: 1, status: "completed", text: "hello" } });
+    const moved = await send(t.base, "/api/sessions/s1/sync", { cursor: "v:s1:1" });
+    assert.equal(moved.json.status, "reset");
+    assert.equal(moved.json.load.events.length, 2);
+    // The reset re-saved the snapshot: the next open is cached at the new head.
+    const again = await send(t.base, "/api/sessions/s1/resume", {});
+    assert.equal(again.json.cached, true);
+    assert.equal(again.json.headCursor, "v:s1:2");
+  });
+
+  it("resets to a full load without a snapshot", async () => {
+    const t = await loaded();
+    const fresh = await send(t.base, "/api/sessions/s1/sync", { cursor: null });
+    assert.equal(fresh.json.status, "reset");
+    assert.equal(fresh.json.load.events.length, 1);
+  });
+});
+
+describe("figma metadata", () => {
+  const design = "https://www.figma.com/design/abc123/Landing?node-id=1-2";
+
+  it("titles a Figma link from oEmbed and only ever asks Figma", async () => {
+    const connection = new FakeConnection();
+    const asked: string[] = [];
+    const fetchImpl = (async (input: unknown) => {
+      asked.push(String(input));
+      return { ok: true, json: async () => ({ title: "Landing v2", author_name: "Ada", extra: 1 }) };
+    }) as unknown as typeof fetch;
+    const { base } = await start(connection, { fetchImpl });
+    const done = await send(base, "/api/figma/meta", { url: design });
+    assert.equal(done.status, 200);
+    assert.deepEqual(done.json, { title: "Landing v2", author: "Ada", url: design });
+    assert.equal(asked.length, 1);
+    assert.ok(asked[0]!.startsWith("https://www.figma.com/api/oembed?url="), asked[0]);
+  });
+
+  it("refuses non-Figma links and degrades to bare on fetch trouble", async () => {
+    const connection = new FakeConnection();
+    const evil = await start(connection, {
+      fetchImpl: (async () => {
+        throw new Error("must not be called");
+      }) as unknown as typeof fetch,
+    });
+    assert.equal((await send(evil.base, "/api/figma/meta", { url: "https://example.com/design/abc/x" })).status, 400);
+    assert.equal((await send(evil.base, "/api/figma/meta", { url: "https://www.figma.com.evil.com/design/abc/x" })).status, 400);
+    assert.equal((await send(evil.base, "/api/figma/meta", {})).status, 400);
+    const down = await start(connection, {
+      fetchImpl: (async () => {
+        throw new Error("offline");
+      }) as unknown as typeof fetch,
+    });
+    const bare = await send(down.base, "/api/figma/meta", { url: design });
+    assert.equal(bare.status, 200);
+    assert.deepEqual(bare.json, { title: null, author: null, url: design });
+  });
+});

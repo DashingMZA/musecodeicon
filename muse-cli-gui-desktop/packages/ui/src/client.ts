@@ -30,6 +30,7 @@ import type {
   TaskAction,
   TitleSettings,
   TranscriptLoad,
+  TranscriptSync,
   UserInputAnswer,
   WorkflowAction,
   WorktreeView,
@@ -108,6 +109,8 @@ export interface MuseCodeIconClient {
   discover(cwd?: string): Promise<void>;
   startSession(cwd: string, options?: { approvalMode?: ApprovalMode; modelId?: string; accountId?: string | null }): Promise<SessionSummary>;
   loadTranscript(sessionId: string): Promise<TranscriptLoad>;
+  /** What changed since a cached snapshot: nothing, or a full load to replace it with. */
+  syncTranscript(sessionId: string, cursor: string | null): Promise<TranscriptSync>;
   /**
    * A server path the browser loads by itself, like an attachment's bytes, returned with whatever the
    * client's own calls carry: a token-protected server refuses a bare one.
@@ -189,6 +192,8 @@ export interface MuseCodeIconClient {
   lookupSkill(name: string): Promise<SkillEntry | null>;
   /** The full instructions of a skill, without its frontmatter. */
   skillBody(cwd: string, skillId: string): Promise<string>;
+  /** A Figma design's title and author for the /figma mention; nulls when unreachable. */
+  figmaMeta(url: string): Promise<{ title: string | null; author: string | null; url: string }>;
   openFolder(cwd: string, target: "files" | "editor"): Promise<void>;
   /** The session's standing reasoning effort, which is what Muse applies to its turns. */
   setReasoningEffort(sessionId: string, effort: ReasoningEffort): Promise<void>;

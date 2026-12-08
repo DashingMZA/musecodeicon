@@ -3,7 +3,7 @@
  * server. It seeds realistic sample projects, threads, usage and models, and plays back turns as MSP
  * events. Copied from the landing page's demo client (landing/src/demo/client.ts).
  */
-import { listedPrice, type DiagnosticReport, type EventHandler, type FileSymbolView, type McpServerView, type MuseCodeIconClient, type ScheduleView, type SkillFoldersView, type TurnOptions, type WorktreeView } from "@musecodeicon/ui";
+import { listedPrice, parseFigmaUrl, type DiagnosticReport, type EventHandler, type FileSymbolView, type McpServerView, type MuseCodeIconClient, type ScheduleView, type SkillFoldersView, type TurnOptions, type WorktreeView } from "@musecodeicon/ui";
 import { DemoFiles } from "./files.js";
 import type {
   ApprovalRequest,
@@ -17,6 +17,7 @@ import type {
   SessionSummary,
   ShellRun,
   TranscriptLoad,
+  TranscriptSync,
   UsageBucket,
   UsageReport,
   UsageThread,
@@ -569,6 +570,15 @@ export class DemoClient implements MuseCodeIconClient {
     };
   }
 
+  async syncTranscript(sessionId: string, _cursor: string | null): Promise<TranscriptSync> {
+    const entry = this.sessions.get(sessionId);
+    return {
+      status: "upToDate",
+      activeTurnId: entry?.summary.live?.activeTurnId ?? null,
+      pending: { approvals: entry ? [...entry.approvals] : [], userInputs: [] },
+    };
+  }
+
   assetUrl(path: string) {
     return path;
   }
@@ -779,6 +789,13 @@ export class DemoClient implements MuseCodeIconClient {
   }
   async skillBody(_cwd: string, skillId: string) {
     return `Instructions for ${skillId}.`;
+  }
+
+  async figmaMeta(url: string) {
+    if (!parseFigmaUrl(url)) {
+      throw new Error("That is not a Figma design, file, prototype or board link.");
+    }
+    return { title: "Demo design", author: null as string | null, url };
   }
   async openFolder() {}
 

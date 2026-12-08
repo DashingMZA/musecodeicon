@@ -705,7 +705,19 @@ export interface TranscriptLoad {
   pending: { approvals: ApprovalRequest[]; userInputs: UserInputRequest[] };
   readOnly: boolean;
   readOnlyReason: string | null;
+  /** True when the events came from the disk snapshot: paint now, then sync. */
+  cached?: boolean;
+  /** The snapshot's head cursor to sync forward from. */
+  headCursor?: string | null;
 }
+
+/**
+ * What changed since a snapshot: nothing (plus the live requests, which never live in
+ * history), or a full fresh load to replace it with when the snapshot is behind or dead.
+ */
+export type TranscriptSync =
+  | { status: "upToDate"; activeTurnId: string | null; pending: TranscriptLoad["pending"] }
+  | { status: "reset"; load: TranscriptLoad };
 
 export type RouterKind = "lmstudio" | "openrouter" | "openai-compatible";
 

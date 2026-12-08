@@ -1,4 +1,4 @@
-import { ArrowElbowDownLeftIcon, ArrowsInIcon, BookOpenIcon, BrainIcon, ChatCircleDotsIcon, ClockCounterClockwiseIcon, CpuIcon, FileTextIcon, GitForkIcon, NotePencilIcon, ShieldIcon, TargetIcon } from "../ui/icons.js";
+import { ArrowElbowDownLeftIcon, ArrowsInIcon, BookOpenIcon, BrainIcon, ChatCircleDotsIcon, ClockCounterClockwiseIcon, CpuIcon, FigmaLogoIcon, FileTextIcon, GitForkIcon, NotePencilIcon, ShieldIcon, TargetIcon } from "../ui/icons.js";
 import { useEffect, type ReactNode } from "react";
 import type { SlashAction, SlashCommand } from "../../model/slash.js";
 import { Spinner, cn } from "../ui/primitives.js";
@@ -21,6 +21,7 @@ const ACTION_ICONS: Record<SlashAction, ReactNode> = {
   init: <FileTextIcon size={14} />,
   skill: <BookOpenIcon size={14} />,
   goal: <TargetIcon size={14} />,
+  figma: <FigmaLogoIcon size={14} />,
 };
 
 /** Where a skill comes from, for the ones not built into Muse. */

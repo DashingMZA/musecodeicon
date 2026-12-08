@@ -111,6 +111,12 @@ class FakeClient implements MuseCodeIconClient {
   loadTranscript() {
     return this.transcript();
   }
+  syncResult: import("../src/types.js").TranscriptSync = { status: "upToDate", activeTurnId: null, pending: { approvals: [], userInputs: [] } };
+  syncCalls: (string | null)[] = [];
+  async syncTranscript(_sessionId: string, cursor: string | null) {
+    this.syncCalls.push(cursor);
+    return this.syncResult;
+  }
   updated: { sessionId: string; patch: object }[] = [];
   updateError: Error | null = null;
   async updateSession(sessionId: string, patch: object) {
@@ -390,6 +396,10 @@ class FakeClient implements MuseCodeIconClient {
     return `Instructions for ${skillId}.`;
   }
   skillBodyError: Error | null = null;
+  figmaMetaValue: { title: string | null; author: string | null; url: string } | null = null;
+  async figmaMeta(url: string) {
+    return this.figmaMetaValue ?? { title: `Design at ${url}`, author: "Figma", url };
+  }
   skillFoldersView: import("../src/types.js").SkillFoldersView = { folders: [], agentsDir: "", agentsFound: false, agentsCount: 0 };
   skillFolderError: Error | null = null;
   async listSkillFolders() {
@@ -723,6 +733,52 @@ describe("MuseCodeIconController", () => {
     assert.deepEqual(state.route, { kind: "thread", sessionId: "s1" });
     assert.equal(state.threads["s1"]?.load, "ready");
     assert.equal(buildTurns(state.threads["s1"]!.fold).length, 3);
+    stop();
+  });
+
+  it("warms the last project's host after boot, so the first touch is instant", async () => {
+    const client = new FakeClient();
+    const warmed: (string | null)[] = [];
+    client.discover = async (cwd?: string) => {
+      warmed.push(cwd ?? null);
+    };
+    const shell = platform("#/");
+    shell.loadPrefs = () => ({ lastProject: "/work/app" });
+    const controller = new MuseCodeIconController(client, shell);
+    const stop = controller.start();
+    await settle();
+    await settle();
+    assert.ok(warmed.includes("/work/app"), `warmed: ${JSON.stringify(warmed)}`);
+    stop();
+  });
+
+  it("paints a cached snapshot, then merges an up-to-date sync", async () => {
+    const client = new FakeClient();
+    client.transcript = async () => load({ cached: true, headCursor: "cur-1", msp: null });
+    client.syncResult = {
+      status: "upToDate",
+      activeTurnId: "t1",
+      pending: {
+        approvals: [{ approvalId: "a1", sessionId: "s1", availableChoices: [], currentRequirementId: null, subject: {} } as never],
+        userInputs: [],
+      },
+    };
+    const { controller, stop } = await started(client);
+    assert.deepEqual(client.syncCalls, ["cur-1"]);
+    const thread = controller.store.get().threads["s1"];
+    assert.equal(thread?.load, "ready");
+    assert.equal(thread?.fold.activeTurnId, "t1");
+    assert.ok(thread?.fold.approvals["a1"], "synced requests land in the painted fold");
+    stop();
+  });
+
+  it("replaces the snapshot when a sync resets", async () => {
+    const client = new FakeClient();
+    client.transcript = async () => load({ cached: true, headCursor: "cur-1", msp: null });
+    client.syncResult = { status: "reset", load: load({ events: [] }) };
+    const { controller, stop } = await started(client);
+    assert.deepEqual(client.syncCalls, ["cur-1"]);
+    assert.equal(buildTurns(controller.store.get().threads["s1"]!.fold).length, 0);
     stop();
   });
 
@@ -2364,6 +2420,34 @@ describe("MuseCodeIconController", () => {
     assert.equal(await controller.send("/usr/bin/node crashes on start"), true, "a path is a prompt, not a command");
     assert.match(client.sent.at(-1)?.text ?? "", /^\/usr\/bin\/node crashes on start/);
     assert.match(client.sent.at(-1)?.text ?? "", /\[SUGGEST\]/);
+    stop();
+  });
+
+  it("sends /figma as a titled design mention plus the request", async () => {
+    const client = new FakeClient();
+    client.figmaMetaValue = { title: "Landing v2", author: "Ada", url: "https://www.figma.com/design/abc123/Landing" };
+    const { controller, stop } = await started(client);
+    assert.equal(await controller.send("/figma https://www.figma.com/design/abc123/Landing match the hero to it"), true);
+    assert.equal(client.sent.at(-1)?.displayText, "/figma https://www.figma.com/design/abc123/Landing match the hero to it");
+    assert.match(
+      client.sent.at(-1)?.text ?? "",
+      /^Figma design "Landing v2" by Ada: https:\/\/www\.figma\.com\/design\/abc123\/Landing\n\nmatch the hero to it$/,
+    );
+    stop();
+  });
+
+  it("asks for the Figma link when /figma has none, and sends bare when metadata fails", async () => {
+    const client = new FakeClient();
+    const { controller, stop } = await started(client);
+    const before = client.sent.length;
+    assert.equal(await controller.send("/figma not-a-link"), false);
+    assert.equal(client.sent.length, before);
+    assert.match(controller.store.get().toasts.at(-1)?.title ?? "", /Add the Figma link/);
+    client.figmaMeta = async (_url: string) => {
+      throw new Error("offline");
+    };
+    assert.equal(await controller.send("/figma https://www.figma.com/file/xyz/Spec"), true);
+    assert.match(client.sent.at(-1)?.text ?? "", /^Figma design: https:\/\/www\.figma\.com\/file\/xyz\/Spec$/);
     stop();
   });
 

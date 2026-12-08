@@ -271,4 +271,38 @@ describe("MuseCodeIconStore", () => {
       ["s1", "s2"],
     );
   });
+
+  it("round-trips transcript snapshots and drops them", () => {
+    const store = new MuseCodeIconStore();
+    after(() => store.close());
+    assert.equal(store.readTranscriptCache("s1"), null);
+    store.writeTranscriptCache("s1", `[{"method":"item/completed"}]`, "cur-9", true);
+    assert.deepEqual(store.readTranscriptCache("s1"), {
+      sessionId: "s1",
+      eventsJson: `[{"method":"item/completed"}]`,
+      headCursor: "cur-9",
+      truncated: true,
+      savedAt: store.readTranscriptCache("s1")!.savedAt,
+    });
+    store.writeTranscriptCache("s1", "[]", null, false);
+    assert.equal(store.readTranscriptCache("s1")?.headCursor, null);
+    store.dropTranscriptCache("s1");
+    assert.equal(store.readTranscriptCache("s1"), null);
+  });
+
+  it("trims snapshots past twenty threads and clears them with the session", () => {
+    const store = new MuseCodeIconStore();
+    after(() => store.close());
+    for (let i = 0; i < 22; i += 1) {
+      store.writeTranscriptCache(`s${i}`, "[]", null, false);
+    }
+    assert.equal(store.readTranscriptCache("s0"), null);
+    assert.equal(store.readTranscriptCache("s1"), null);
+    assert.ok(store.readTranscriptCache("s21"));
+    const project = store.upsertProject("D:\\work\\p");
+    store.recordSession({ id: "gone", projectId: project.id });
+    store.writeTranscriptCache("gone", "[]", null, false);
+    store.deleteSession("gone");
+    assert.equal(store.readTranscriptCache("gone"), null);
+  });
 });

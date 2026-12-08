@@ -839,14 +839,14 @@ function carriedEchoes(fold: ThreadFold, echoes: readonly LocalEcho[]): LocalEch
 }
 
 /** Build a fold from a resume response; the server's pending set is authoritative. */
-export function foldFromLoad(load: TranscriptLoad, previous?: ThreadFold | null): ThreadFold {
-  let fold = applyEvents(emptyFold(), load.events);
+/** The server's pending requests as fold state, keeping reviews the server no longer lists. */
+function withPending(fold: ThreadFold, pending: TranscriptLoad["pending"], activeTurnId: string | null): ThreadFold {
   const approvals: Record<string, ApprovalRequest> = {};
-  for (const approval of load.pending.approvals) {
+  for (const approval of pending.approvals) {
     approvals[approval.approvalId] = approval;
   }
   const userInputs: Record<string, UserInputRequest> = {};
-  for (const input of load.pending.userInputs) {
+  for (const input of pending.userInputs) {
     userInputs[input.userInputId] = input;
   }
   // A hold the server already lists as pending was released while we were away.
@@ -856,12 +856,19 @@ export function foldFromLoad(load: TranscriptLoad, previous?: ThreadFold | null)
       reviewing[id] = true;
     }
   }
+  return { ...fold, approvals, reviewing, userInputs, activeTurnId };
+}
+
+/** Merges a transcript sync into a painted fold: the requests as they stand, and what is running. */
+export function mergeSyncState(fold: ThreadFold, pending: TranscriptLoad["pending"], activeTurnId: string | null): ThreadFold {
+  return withPending(fold, pending, activeTurnId);
+}
+
+export function foldFromLoad(load: TranscriptLoad, previous?: ThreadFold | null): ThreadFold {
+  let fold = applyEvents(emptyFold(), load.events);
+  fold = withPending(fold, load.pending, load.msp ? load.msp.activeTurnId : fold.activeTurnId);
   fold = {
     ...fold,
-    approvals,
-    reviewing,
-    userInputs,
-    activeTurnId: load.msp ? load.msp.activeTurnId : fold.activeTurnId,
     echoes: carriedEchoes(fold, previous?.echoes ?? []),
     meta: {
       ...fold.meta,

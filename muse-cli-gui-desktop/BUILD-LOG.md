@@ -1386,6 +1386,22 @@ test coverage mapped per package, gaps closed with tests, one real bug fixed.
   exactly what `SHA256SUMS` carries; the signature is the author's cert (self-signed root,
   as documented); the release body opens with "What's new in 3.5.3" and the notes above.
 
+## Instant threads and the /figma harness
+
+- **Root cause of the slowness:** every first touch of a project awaited a cold `muse serve`
+  spawn (bare `muse --version` alone costs 0.7s here) plus resume and up-to-4 serial 1000-event
+  history pages, while the thread view rendered a literally blank div.
+- **Fixed:** opening a thread shows a spinner with "Loading conversation…" (announced once);
+  boot warms the last project's host in the background so the first send or open lands on a
+  live host; `listPending` now flies alongside history paging instead of after it; hosts idle
+  over 15 minutes with no running turn are put to sleep (opportunistically per acquisition —
+  no timers) and restart on demand. Only the last project warms; pinned projects stay cold.
+- **/figma harness:** `/figma <link> [request]` attaches a Figma design, file, prototype or
+  board to the turn with its oEmbed title and author (no token needed); metadata failure
+  degrades to a bare mention instead of failing the send. Server route validates the host so
+  the fetch can only ever ask Figma itself.
+- **Unreleased.**
+
 ## Unofficial notice
 
 MuseCodeIcon is an unofficial community project. Not made, endorsed, or

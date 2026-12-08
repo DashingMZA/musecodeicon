@@ -52,6 +52,7 @@ import {
   type TaskAction,
   type TitleSettings,
   type TranscriptLoad,
+  type TranscriptSync,
   type TurnOptions,
   type UsageReport,
   type UserInputAnswer,
@@ -278,6 +279,10 @@ export class WebMuseCodeIconClient implements MuseCodeIconClient {
 
   loadTranscript(sessionId: string): Promise<TranscriptLoad> {
     return call<TranscriptLoad>("POST", `/api/sessions/${enc(sessionId)}/resume`, {});
+  }
+
+  syncTranscript(sessionId: string, cursor: string | null): Promise<TranscriptSync> {
+    return call<TranscriptSync>("POST", `/api/sessions/${enc(sessionId)}/sync`, { cursor });
   }
 
   async updateSession(sessionId: string, patch: { title?: string; archived?: boolean; settled?: boolean; pinned?: boolean }): Promise<SessionSummary | null> {
@@ -513,6 +518,10 @@ export class WebMuseCodeIconClient implements MuseCodeIconClient {
 
   async skillBody(cwd: string, skillId: string): Promise<string> {
     return (await call<{ body: string }>("GET", `/api/slash/skill?cwd=${enc(cwd)}&id=${enc(skillId)}`)).body;
+  }
+
+  async figmaMeta(url: string): Promise<{ title: string | null; author: string | null; url: string }> {
+    return call("POST", "/api/figma/meta", { url });
   }
 
   async openFolder(cwd: string, target: "files" | "editor"): Promise<void> {
